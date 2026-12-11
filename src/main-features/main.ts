@@ -126,6 +126,41 @@ function changeFont() {
   document.getElementsByTagName("head")[0]?.appendChild(fontLinks);
 }
 
+const PLANNER_COURSE_PATH = "/planner/course/courseID/";
+const DOCUMENTS_COURSE_PATH = "/Documents/Index/Index/courseID/";
+
+function rewriteCourseLink(link: HTMLAnchorElement) {
+  const href = link.getAttribute("href");
+  if (!href || !href.includes(PLANNER_COURSE_PATH)) return;
+  link.setAttribute(
+    "href",
+    href.replace(PLANNER_COURSE_PATH, DOCUMENTS_COURSE_PATH)
+  );
+}
+
+function fixCoursesLinks() {
+  const coursesList = document.querySelector(".course-list.js-courses-list");
+  if (!coursesList) return;
+
+  const rewriteAll = () => {
+    coursesList
+      .querySelectorAll<HTMLAnchorElement>("li a[href]")
+      .forEach(rewriteCourseLink);
+  };
+
+  rewriteAll();
+
+  const observer = new MutationObserver(() => {
+    rewriteAll();
+  });
+  observer.observe(coursesList, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["href"],
+  });
+}
+
 function fixCoursesSearch() {
   document
     .getElementById("courseSearch")
@@ -544,6 +579,7 @@ export function applyProfile(profile: Settings["profile"]) {
 
 function applyFixes() {
   changeFont();
+  fixCoursesLinks();
   fixCoursesSearch();
   titleFix();
   addToastContainer();

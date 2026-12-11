@@ -16927,6 +16927,33 @@ ${code}`;
     fontLinks.innerHTML += `<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Monsieur+La+Doulaise&display=swap" rel="stylesheet">`;
     document.getElementsByTagName("head")[0]?.appendChild(fontLinks);
   }
+  var PLANNER_COURSE_PATH = "/planner/course/courseID/";
+  var DOCUMENTS_COURSE_PATH = "/Documents/Index/Index/courseID/";
+  function rewriteCourseLink(link) {
+    const href = link.getAttribute("href");
+    if (!href || !href.includes(PLANNER_COURSE_PATH)) return;
+    link.setAttribute(
+      "href",
+      href.replace(PLANNER_COURSE_PATH, DOCUMENTS_COURSE_PATH)
+    );
+  }
+  function fixCoursesLinks() {
+    const coursesList = document.querySelector(".course-list.js-courses-list");
+    if (!coursesList) return;
+    const rewriteAll = () => {
+      coursesList.querySelectorAll("li a[href]").forEach(rewriteCourseLink);
+    };
+    rewriteAll();
+    const observer = new MutationObserver(() => {
+      rewriteAll();
+    });
+    observer.observe(coursesList, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["href"]
+    });
+  }
   function fixCoursesSearch() {
     document.getElementById("courseSearch")?.addEventListener("keydown", function(event) {
       if (event.key === "Enter") {
@@ -17240,6 +17267,7 @@ ${code}`;
   }
   function applyFixes() {
     changeFont();
+    fixCoursesLinks();
     fixCoursesSearch();
     titleFix();
     addToastContainer();
