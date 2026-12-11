@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "Smartschool++",
+  "name": "Smartschool++ (Jasper Edition)",
   "version": "6.1.2",
   "description": "Enhance your Smartschool experience with themes and more",
   "homepage_url": "https://smartschoolplusplus.com",
@@ -36,18 +36,8 @@
     "48": "media/icons/smpp/48.png",
     "128": "media/icons/smpp/128.png"
   },
-  "browser_specific_settings": {
-    "gecko": {
-      "id": "smartschoolplusplus@smpp.be",
-      "data_collection_permissions": {
-        "required": ["none"],
-        "optional": []
-      }
-    }
-  },
   "background": {
     "service_worker": "background-scripts/index.js",
-    "scripts": ["background-scripts/index.js"],
     "type": "module"
   },
   "permissions": ["storage", "unlimitedStorage"]

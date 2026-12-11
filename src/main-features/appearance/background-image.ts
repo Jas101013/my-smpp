@@ -3,7 +3,10 @@ import { isValidImage } from "../../fixes-utils/utils.js";
 import { getImageURL, type SMPPImage } from "../modules/images.js";
 
 export async function setBackground(themeName: string) {
-  function displayBackgroundImage(imageSrc: string | null) {
+  function displayBackgroundImage(
+    imageSrc: string | null,
+    backgroundColor?: string
+  ) {
     document.documentElement.style.setProperty(
       "--background-color",
       `transparent`
@@ -22,13 +25,19 @@ export async function setBackground(themeName: string) {
     imgContainer.style.top = transparentTopbar ? "0px" : "41px";
     imgContainer.style.height = transparentTopbar ? "100vh" : "";
 
+    if (backgroundColor) {
+      imgContainer.style.setProperty("background", backgroundColor, "important");
+    } else {
+      imgContainer.style.removeProperty("background");
+    }
+
     let img =
       (document.getElementById("smpp-background-image") as HTMLImageElement) ||
       document.createElement("img");
     img.id = "smpp-background-image";
     img.classList.add("smpp-background-image");
 
-    if (imageSrc) {
+    if (imageSrc && !backgroundColor) {
       img.classList.remove("image-not-available");
       img.src = imageSrc;
     } else {
@@ -43,6 +52,16 @@ export async function setBackground(themeName: string) {
       document.body.appendChild(imgContainer);
       imgContainer.appendChild(img);
     }
+  }
+
+  const theme = (await browser.runtime.sendMessage({
+    action: "getTheme",
+    name: themeName,
+  })) as { cssProperties?: { [key: string]: string } } | undefined;
+  const backgroundColor = theme?.cssProperties?.["--color-background"];
+  if (backgroundColor) {
+    displayBackgroundImage(null, backgroundColor);
+    return;
   }
 
   let imageURL = await getImageURL(

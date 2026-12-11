@@ -14,6 +14,7 @@ const colorKeys = [
   "--color-splashtext",
   "--darken-background",
 ];
+const optionalColorKeys = ["--color-background"];
 
 export type ThemeFile = {
   format: "smpp-theme";
@@ -47,13 +48,31 @@ export function validateThemeFile(value: unknown): ThemeFile {
   }
 
   const colors = theme["cssProperties"];
-  if (Object.keys(colors).some((key) => !colorKeys.includes(key))) {
+  if (
+    Object.keys(colors).some(
+      (key) => !colorKeys.includes(key) && !optionalColorKeys.includes(key)
+    )
+  ) {
     throw new Error("Dit thema bevat kleurinstellingen die niet worden ondersteund.");
   }
 
   const cssProperties: Record<string, string> = {};
   for (const key of colorKeys) {
     const color = colors[key];
+    if (
+      typeof color !== "string" ||
+      color.length > 100 ||
+      !colord(color).isValid()
+    ) {
+      throw new Error("Het thema bevat ontbrekende of ongeldige kleuren.");
+    }
+
+    cssProperties[key] = color;
+  }
+
+  for (const key of optionalColorKeys) {
+    const color = colors[key];
+    if (color === undefined) continue;
     if (
       typeof color !== "string" ||
       color.length > 100 ||

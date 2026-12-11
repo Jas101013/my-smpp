@@ -1927,3 +1927,55 @@ kbd.hint-BhrXn.bp-c-combo-white--100,
 kbd.hint-BhrXn.bp-c-combo-white--100 {
   border: none !important;
 }
+
+/* Glass effect for opened planner assignments / detail dialogs */
+.glass .splitdetail__content {
+  background-color: var(--darken-background) !important;
+  backdrop-filter: var(--surface-blur) !important;
+}
+
+.glass .dialog-content:not(:has(.splitdetail__content)) {
+  background: var(--darken-background) !important;
+  backdrop-filter: var(--surface-blur) !important;
+}
+
+.glass .dialog-content:has(.splitdetail__content) {
+  background: transparent !important;
+  backdrop-filter: none !important;
+}
+
+.glass .rightblock,
+.glass .rightblock.rightBlock--color.js-rightBlock--color,
+.glass .rightblock.rightBlock--color.js-rightBlock--color:hover {
+  background-color: var(--darken-background) !important;
+}
+
+.glass .splitdetail__content .detail-blob,
+.glass .splitdetail__content .splitdetail-top-btn:not(:hover),
+.glass .splitdetail__content .close-btn:not(:hover),
+.glass .splitdetail__content [class*="lintActionButton-"]:not(:hover),
+.glass .splitdetail__content [class*="headerIconButton-"],
+.glass .splitdetail__content [class*="headerIconLoading-"],
+.glass .splitdetail__content .header.js-header.header--single-line,
+.glass .splitdetail__content .btn:not(:hover),
+.glass
+  .splitdetail__content
+  button.icon-label-btn.icon-label-btn--linkbutton:not(:hover),
+.glass
+  .detail-header.detail-header.detail-header--create
+  [inline-editor]
+  input[data-inline-editor-input] {
+  background: var(--darken-background) !important;
+  background-color: var(--darken-background) !important;
+}
+
+.glass [class*="bubble-module_bubble__"] {
+  background: var(--darken-background) !important;
+  backdrop-filter: var(--medium-blur) !important;
+}
+
+.glass .course-module-planner__header:has(.button-container),
+.glass .card-block:not(.month-card-block):not(:hover) {
+  background-color: var(--darken-background) !important;
+  backdrop-filter: var(--medium-blur) !important;
+}

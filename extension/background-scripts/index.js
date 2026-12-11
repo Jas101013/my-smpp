@@ -2037,6 +2037,7 @@
     "--color-splashtext",
     "--darken-background"
   ];
+  var optionalColorKeys = ["--color-background"];
   function isRecord(value) {
     return typeof value === "object" && value !== null && !Array.isArray(value);
   }
@@ -2049,12 +2050,20 @@
       throw new Error("Invalid theme name or colors.");
     }
     const colors = theme["cssProperties"];
-    if (Object.keys(colors).some((key) => !colorKeys.includes(key))) {
+    if (Object.keys(colors).some((key) => !colorKeys.includes(key) && !optionalColorKeys.includes(key))) {
       throw new Error("Dit thema bevat kleurinstellingen die niet worden ondersteund.");
     }
     const cssProperties = {};
     for (const key of colorKeys) {
       const color = colors[key];
+      if (typeof color !== "string" || color.length > 100 || !w(color).isValid()) {
+        throw new Error("Het thema bevat ontbrekende of ongeldige kleuren.");
+      }
+      cssProperties[key] = color;
+    }
+    for (const key of optionalColorKeys) {
+      const color = colors[key];
+      if (color === void 0) continue;
       if (typeof color !== "string" || color.length > 100 || !w(color).isValid()) {
         throw new Error("Het thema bevat ontbrekende of ongeldige kleuren.");
       }

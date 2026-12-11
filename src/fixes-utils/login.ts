@@ -51,7 +51,7 @@ export function updateSplashText(splashTextEnabled: boolean) {
 }
 
 const splashtexts: Array<string | undefined> = [
-  `It even works under water!`,
+  `It even works under water! (I think)`,
   `Hoelang is een chinees.`,
   `404 Splashtext not found`,
   `Don't Smartschool \n and drive kids!`,
@@ -90,6 +90,7 @@ const splashtexts: Array<string | undefined> = [
   `Made by Lukas`,
   `Made by Bjarne`,
   `Made by Sibe`,
+  `Made by Jasper`,
   `Not made in China!`,
   `How did we get here?`,
   `Aboo?!`,
@@ -162,6 +163,22 @@ const splashtexts: Array<string | undefined> = [
   `Error 418 \n I'm a tea pot...`,
   `Met 100+ splash texts!`,
   `Do it`,
+  `Doei Dag Duif`,
+  `Kinder Bueno!!!!`,
+  `Associale gsm verslaafde`,
+  `❌ Bitch ❌ ✅Beeeeaaaath✅`,
+  `Mevrouw Couck! 🍪👵🏻📗🏛️`,
+  `k StA hIeR niEt iN mijNe ZwEmBroEk hé!`,
+  `Meneer Shoofs 👞🤡👚👚👕👕🤡🤡🩳🩳`,
+  `Ja we gaan een oEfEniNgSkE doen en dan gaan we een toEtsKe inplannen`,
+  `🧥🍐`,
+  `Jaspeer`,
+  `Jaspeer 🧥🍐`,
+  `Heb jij een beetje concentratieprobleempjes???`,
+  `Als je dit leest ik het een teken dat je Jasper een hele Kinder Bueno moet geven!!`,
+  `Als je dit leest ik het een teken dat je Jasper een loly moet geven!!`,
+  `Gloek Gloek Gloek`,
+  `IN MIJNE TIJD!!`,
 ];
 
 function getSplashText(): string | undefined {

@@ -97,6 +97,9 @@ export async function setTheme(themeName: ThemeId) {
   const style = document.documentElement.style;
   currentThemeName = themeName;
   currentTheme = await getTheme(themeName);
+  if (!currentTheme.cssProperties["--color-background"]) {
+    style.removeProperty("--color-background");
+  }
   Object.entries(currentTheme.cssProperties).forEach(([key, value]) => {
     style.setProperty(key, value);
   });
@@ -431,6 +434,12 @@ export class ThemeTile extends Tile {
         this.theme.cssProperties[key] as string,
       );
     });
+    if (this.theme.cssProperties["--color-background"]) {
+      this.element.classList.add("has-background-color");
+    } else {
+      this.element.classList.remove("has-background-color");
+      this.element.style.removeProperty("--color-background-local");
+    }
   }
 
   async updateTitle() {
@@ -511,6 +520,18 @@ export class ThemeTile extends Tile {
 
   override async updateImage(currentTheme: string, forceReload = false) {
     if (this.name == currentTheme || forceReload) {
+      if (this.theme.cssProperties["--color-background"]) {
+        this.element.style.setProperty("--background-image-local", `url()`);
+        if (isFirefox) {
+          let firefoxImageContainer =
+            this.element.querySelector(".firefox-container");
+          if (firefoxImageContainer) {
+            firefoxImageContainer.replaceWith(this.createImageContainer());
+          }
+        }
+        return;
+      }
+
       let imageURL = await getImageURL(
         this.name,
         async () => {
@@ -773,6 +794,7 @@ export class ThemeTile extends Tile {
           "--color-homepage-sidebars-bg",
           "--darken-background",
           "--color-splashtext",
+          "--color-background",
         ];
         let editableValues = Object.keys(cssProperties).filter((property) => {
           return !nonEditableValues.includes(property);
@@ -830,22 +852,27 @@ export class ThemeTile extends Tile {
       let imageContainer = document.createElement("div");
       imageContainer.classList.add("sharing-image-container");
 
-      let imageURL = await getImageURL(
-        this.name,
-        async () => {
-          return await getExtensionImage(
-            "theme-backgrounds/compressed/" + this.name + ".jpg",
-          );
-        },
-        false,
-      );
-      let image = document.createElement("img");
-      image.classList.add("sharing-image");
+      if (theme.cssProperties["--color-background"]) {
+        imageContainer.style.background =
+          theme.cssProperties["--color-background"];
+      } else {
+        let imageURL = await getImageURL(
+          this.name,
+          async () => {
+            return await getExtensionImage(
+              "theme-backgrounds/compressed/" + this.name + ".jpg",
+            );
+          },
+          false,
+        );
+        let image = document.createElement("img");
+        image.classList.add("sharing-image");
 
-      if (await isValidImage(imageURL.url)) {
-        imageContainer.appendChild(image);
+        if (await isValidImage(imageURL.url)) {
+          imageContainer.appendChild(image);
+        }
+        image.src = imageURL.url;
       }
-      image.src = imageURL.url;
 
       const displayNameLength = title.innerText.length;
 
@@ -1578,12 +1605,19 @@ export class CustomThemeCreator extends Dialog {
   backgroundImagePreview: HTMLImageElement;
   themeGeneratorIsOpen: boolean = false;
   imagePreviewContainer: HTMLDivElement;
+  backgroundMode: "image" | "color" = "image";
+  selectedBackgroundColor: string = "#1a1a1a";
+  imageModeButton = document.createElement("button");
+  colorModeButton = document.createElement("button");
+  backgroundColorPreview = document.createElement("div");
+  backgroundColorHexInput = createTextInput("", "#1a1a1a");
 
   getEditableValues(cssProperties: Theme["cssProperties"]) {
     let nonEditableValues = [
       "--color-homepage-sidebars-bg",
       "--darken-background",
       "--color-splashtext",
+      "--color-background",
     ];
     let editableValues = Object.keys(cssProperties).filter((property) => {
       return !nonEditableValues.includes(property);
@@ -1661,7 +1695,12 @@ export class CustomThemeCreator extends Dialog {
   content = document.createElement("div");
   displayNameInput = document.createElement("input");
 
-  openColorPicker(name: string, colorPreview: HTMLDivElement, e: Event) {
+  openFloatingColorPicker(
+    initialColor: string,
+    anchorPreview: HTMLDivElement,
+    e: Event,
+    onColorChange: (hex: string) => Promise<void>,
+  ) {
     let colorPicker = new ColorPicker();
 
     colorPicker.element.style.position = "absolute";
@@ -1671,7 +1710,7 @@ export class CustomThemeCreator extends Dialog {
       if (docEvent === e) return;
 
       if (!(docEvent.target instanceof Node)) return;
-      if (docEvent.target == colorPreview) return;
+      if (docEvent.target == anchorPreview) return;
       const targetElement = docEvent.target as HTMLElement;
       const parentElement = targetElement.parentElement;
 
@@ -1691,18 +1730,73 @@ export class CustomThemeCreator extends Dialog {
 
     document.addEventListener("mousedown", _docEventHandler);
 
-    if (this.theme.cssProperties[name]) {
-      colorPicker.currentColor = colord(this.theme.cssProperties[name]);
+    if (initialColor) {
+      colorPicker.currentColor = colord(initialColor);
     }
     colorPicker.onChange = async () => {
-      colorPreview.style.setProperty(
-        "--current-color",
-        colorPicker.currentColor.toHex(),
-      );
-      await this.saveThemeData();
-      setTheme(this.name);
+      await onColorChange(colorPicker.currentColor.toHex());
     };
-    colorPreview.parentElement?.appendChild(colorPicker.render());
+    anchorPreview.parentElement?.appendChild(colorPicker.render());
+  }
+
+  openColorPicker(name: string, colorPreview: HTMLDivElement, e: Event) {
+    this.openFloatingColorPicker(
+      this.theme.cssProperties[name] || "",
+      colorPreview,
+      e,
+      async (hex) => {
+        colorPreview.style.setProperty("--current-color", hex);
+        await this.saveThemeData();
+        setTheme(this.name);
+      },
+    );
+  }
+
+  openBackgroundColorPicker(e: Event) {
+    this.openFloatingColorPicker(
+      this.selectedBackgroundColor,
+      this.backgroundColorPreview,
+      e,
+      async (hex) => {
+        this.selectedBackgroundColor = hex;
+        this.applyBackgroundColorUI(hex);
+        await this.saveThemeData();
+        await setTheme(this.name);
+        await setBackground(this.name);
+      },
+    );
+  }
+
+  applyBackgroundColorUI(hex: string) {
+    this.backgroundColorPreview.style.setProperty("--current-color", hex);
+    this.imagePreviewContainer.style.setProperty("--theme-editor-bg-color", hex);
+    this.backgroundColorHexInput.value = hex;
+  }
+
+  applyBackgroundModeUI(mode: "image" | "color") {
+    this.backgroundMode = mode;
+    if (mode === "color") {
+      this.content.classList.add("using-background-color");
+      this.themeGeneratorIsOpen = false;
+      this.updateThemeGenerator();
+      this.imageModeButton.classList.remove("active");
+      this.colorModeButton.classList.add("active");
+      this.applyBackgroundColorUI(this.selectedBackgroundColor);
+    } else {
+      this.content.classList.remove("using-background-color");
+      this.imageModeButton.classList.add("active");
+      this.colorModeButton.classList.remove("active");
+      this.imagePreviewContainer.style.removeProperty(
+        "--theme-editor-bg-color",
+      );
+    }
+  }
+
+  async setBackgroundMode(mode: "image" | "color") {
+    if (this.backgroundMode === mode) return;
+    this.applyBackgroundModeUI(mode);
+    await this.saveThemeData();
+    await updateTheme(this.name);
   }
 
   async saveThemeData() {
@@ -1720,6 +1814,12 @@ export class CustomThemeCreator extends Dialog {
         colorPreview.style.getPropertyValue("--current-color");
     });
     this.theme.displayName = this.displayNameInput.value;
+    if (this.backgroundMode === "color") {
+      this.theme.cssProperties["--color-background"] =
+        this.selectedBackgroundColor;
+    } else {
+      delete this.theme.cssProperties["--color-background"];
+    }
     if (
       this.theme.cssProperties["--color-base00"] &&
       this.theme.cssProperties["--color-base02"] &&
@@ -2066,6 +2166,78 @@ export class CustomThemeCreator extends Dialog {
     return colorPickerElement;
   }
 
+  createBackgroundModeToggle() {
+    let toggleContainer = document.createElement("div");
+    toggleContainer.classList.add("background-mode-toggle");
+
+    this.imageModeButton.type = "button";
+    this.imageModeButton.classList.add("background-mode-button", "active");
+    this.imageModeButton.textContent = "Image";
+    this.imageModeButton.addEventListener("click", async () => {
+      await this.setBackgroundMode("image");
+    });
+
+    this.colorModeButton.type = "button";
+    this.colorModeButton.classList.add("background-mode-button");
+    this.colorModeButton.textContent = "Color";
+    this.colorModeButton.addEventListener("click", async () => {
+      await this.setBackgroundMode("color");
+    });
+
+    toggleContainer.appendChild(this.imageModeButton);
+    toggleContainer.appendChild(this.colorModeButton);
+    return toggleContainer;
+  }
+
+  createBackgroundColorContainer() {
+    let container = document.createElement("div");
+    container.classList.add("background-color-picker-container");
+
+    let label = document.createElement("span");
+    label.classList.add("background-color-label");
+    label.textContent = "Background color";
+
+    let previewWrapper = document.createElement("div");
+    previewWrapper.classList.add("color-picker-preview-wrapper");
+
+    this.backgroundColorPreview.classList.add(
+      "color-preview-bubble",
+      "background-color-bubble",
+    );
+    this.backgroundColorPreview.style.setProperty(
+      "--current-color",
+      this.selectedBackgroundColor,
+    );
+    this.backgroundColorPreview.addEventListener("click", (e: Event) => {
+      if (!previewWrapper.querySelector(".floating-picker")) {
+        this.openBackgroundColorPicker(e);
+      }
+    });
+    previewWrapper.appendChild(this.backgroundColorPreview);
+
+    this.backgroundColorHexInput.classList.add("background-color-hex-input");
+    this.backgroundColorHexInput.value = this.selectedBackgroundColor;
+    this.backgroundColorHexInput.addEventListener("change", async () => {
+      const raw = this.backgroundColorHexInput.value.trim();
+      const parsed = colord(raw);
+      if (isValidHexColor(raw) && parsed.isValid()) {
+        const hex = parsed.toHex();
+        this.selectedBackgroundColor = hex;
+        this.applyBackgroundColorUI(hex);
+        await this.saveThemeData();
+        await setTheme(this.name);
+        await setBackground(this.name);
+      } else {
+        this.backgroundColorHexInput.value = this.selectedBackgroundColor;
+      }
+    });
+
+    container.appendChild(label);
+    container.appendChild(previewWrapper);
+    container.appendChild(this.backgroundColorHexInput);
+    return container;
+  }
+
   createFileInputContainer() {
     let fileInputContainer = document.createElement("div");
     fileInputContainer.classList.add("file-and-theme-button-container");
@@ -2116,7 +2288,9 @@ export class CustomThemeCreator extends Dialog {
 
     this.content.appendChild(this.createImagePreviewContainer());
 
+    this.content.appendChild(this.createBackgroundModeToggle());
     this.content.appendChild(this.createFileInputContainer());
+    this.content.appendChild(this.createBackgroundColorContainer());
     this.content.appendChild(this.createColorPickers());
 
     this.content.appendChild(this.createRemoveButton());
@@ -2133,6 +2307,14 @@ export class CustomThemeCreator extends Dialog {
   async load(theme: Theme) {
     this.displayNameInput.value = theme.displayName;
     await this.backgroundImageInput.loadImageData();
+    if (theme.cssProperties["--color-background"]) {
+      this.selectedBackgroundColor = theme.cssProperties["--color-background"];
+      this.applyBackgroundModeUI("color");
+    } else {
+      this.selectedBackgroundColor =
+        theme.cssProperties["--color-base00"] || "#1a1a1a";
+      this.applyBackgroundModeUI("image");
+    }
     this.updateColorPreviews();
   }
 

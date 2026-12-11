@@ -4970,6 +4970,7 @@ Is it scaring you off?`,
     "--color-splashtext",
     "--darken-background"
   ];
+  var optionalColorKeys = ["--color-background"];
   function isRecord(value) {
     return typeof value === "object" && value !== null && !Array.isArray(value);
   }
@@ -4982,12 +4983,20 @@ Is it scaring you off?`,
       throw new Error("Invalid theme name or colors.");
     }
     const colors = theme["cssProperties"];
-    if (Object.keys(colors).some((key) => !colorKeys.includes(key))) {
+    if (Object.keys(colors).some((key) => !colorKeys.includes(key) && !optionalColorKeys.includes(key))) {
       throw new Error("Dit thema bevat kleurinstellingen die niet worden ondersteund.");
     }
     const cssProperties = {};
     for (const key of colorKeys) {
       const color = colors[key];
+      if (typeof color !== "string" || color.length > 100 || !w(color).isValid()) {
+        throw new Error("Het thema bevat ontbrekende of ongeldige kleuren.");
+      }
+      cssProperties[key] = color;
+    }
+    for (const key of optionalColorKeys) {
+      const color = colors[key];
+      if (color === void 0) continue;
       if (typeof color !== "string" || color.length > 100 || !w(color).isValid()) {
         throw new Error("Het thema bevat ontbrekende of ongeldige kleuren.");
       }
@@ -7804,7 +7813,7 @@ Is it scaring you off?`,
 
   // src/main-features/appearance/background-image.ts
   async function setBackground(themeName) {
-    function displayBackgroundImage(imageSrc) {
+    function displayBackgroundImage(imageSrc, backgroundColor) {
       document.documentElement.style.setProperty(
         "--background-color",
         `transparent`
@@ -7819,10 +7828,15 @@ Is it scaring you off?`,
       );
       imgContainer.style.top = transparentTopbar ? "0px" : "41px";
       imgContainer.style.height = transparentTopbar ? "100vh" : "";
+      if (backgroundColor) {
+        imgContainer.style.setProperty("background", backgroundColor, "important");
+      } else {
+        imgContainer.style.removeProperty("background");
+      }
       let img = document.getElementById("smpp-background-image") || document.createElement("img");
       img.id = "smpp-background-image";
       img.classList.add("smpp-background-image");
-      if (imageSrc) {
+      if (imageSrc && !backgroundColor) {
         img.classList.remove("image-not-available");
         img.src = imageSrc;
       } else {
@@ -7833,6 +7847,15 @@ Is it scaring you off?`,
         document.body.appendChild(imgContainer);
         imgContainer.appendChild(img);
       }
+    }
+    const theme = await browser.runtime.sendMessage({
+      action: "getTheme",
+      name: themeName
+    });
+    const backgroundColor = theme?.cssProperties?.["--color-background"];
+    if (backgroundColor) {
+      displayBackgroundImage(null, backgroundColor);
+      return;
     }
     let imageURL = await getImageURL(
       themeName,
@@ -7863,6 +7886,9 @@ Is it scaring you off?`,
     const style = document.documentElement.style;
     currentThemeName = themeName;
     currentTheme = await getTheme(themeName);
+    if (!currentTheme.cssProperties["--color-background"]) {
+      style.removeProperty("--color-background");
+    }
     Object.entries(currentTheme.cssProperties).forEach(([key, value]) => {
       style.setProperty(key, value);
     });
@@ -8119,6 +8145,12 @@ Is it scaring you off?`,
           this.theme.cssProperties[key]
         );
       });
+      if (this.theme.cssProperties["--color-background"]) {
+        this.element.classList.add("has-background-color");
+      } else {
+        this.element.classList.remove("has-background-color");
+        this.element.style.removeProperty("--color-background-local");
+      }
     }
     async updateTitle() {
       this.titleElement.innerText = this.theme.displayName;
@@ -8185,6 +8217,16 @@ Is it scaring you off?`,
     }
     async updateImage(currentTheme2, forceReload = false) {
       if (this.name == currentTheme2 || forceReload) {
+        if (this.theme.cssProperties["--color-background"]) {
+          this.element.style.setProperty("--background-image-local", `url()`);
+          if (isFirefox) {
+            let firefoxImageContainer = this.element.querySelector(".firefox-container");
+            if (firefoxImageContainer) {
+              firefoxImageContainer.replaceWith(this.createImageContainer());
+            }
+          }
+          return;
+        }
         let imageURL = await getImageURL(
           this.name,
           async () => {
@@ -8401,7 +8443,8 @@ Is it scaring you off?`,
           let nonEditableValues = [
             "--color-homepage-sidebars-bg",
             "--darken-background",
-            "--color-splashtext"
+            "--color-splashtext",
+            "--color-background"
           ];
           let editableValues = Object.keys(cssProperties).filter((property) => {
             return !nonEditableValues.includes(property);
@@ -8448,21 +8491,25 @@ Is it scaring you off?`,
         });
         let imageContainer = document.createElement("div");
         imageContainer.classList.add("sharing-image-container");
-        let imageURL = await getImageURL(
-          this.name,
-          async () => {
-            return await getExtensionImage(
-              "theme-backgrounds/compressed/" + this.name + ".jpg"
-            );
-          },
-          false
-        );
-        let image = document.createElement("img");
-        image.classList.add("sharing-image");
-        if (await isValidImage(imageURL.url)) {
-          imageContainer.appendChild(image);
+        if (theme.cssProperties["--color-background"]) {
+          imageContainer.style.background = theme.cssProperties["--color-background"];
+        } else {
+          let imageURL = await getImageURL(
+            this.name,
+            async () => {
+              return await getExtensionImage(
+                "theme-backgrounds/compressed/" + this.name + ".jpg"
+              );
+            },
+            false
+          );
+          let image = document.createElement("img");
+          image.classList.add("sharing-image");
+          if (await isValidImage(imageURL.url)) {
+            imageContainer.appendChild(image);
+          }
+          image.src = imageURL.url;
         }
-        image.src = imageURL.url;
         const displayNameLength = title.innerText.length;
         if (displayNameLength < 20) {
           title.style.fontSize = "2.5rem";
@@ -9048,11 +9095,18 @@ Is it scaring you off?`,
     backgroundImagePreview;
     themeGeneratorIsOpen = false;
     imagePreviewContainer;
+    backgroundMode = "image";
+    selectedBackgroundColor = "#1a1a1a";
+    imageModeButton = document.createElement("button");
+    colorModeButton = document.createElement("button");
+    backgroundColorPreview = document.createElement("div");
+    backgroundColorHexInput = createTextInput("", "#1a1a1a");
     getEditableValues(cssProperties) {
       let nonEditableValues = [
         "--color-homepage-sidebars-bg",
         "--darken-background",
-        "--color-splashtext"
+        "--color-splashtext",
+        "--color-background"
       ];
       let editableValues = Object.keys(cssProperties).filter((property) => {
         return !nonEditableValues.includes(property);
@@ -9122,14 +9176,14 @@ Is it scaring you off?`,
     }
     content = document.createElement("div");
     displayNameInput = document.createElement("input");
-    openColorPicker(name, colorPreview, e5) {
+    openFloatingColorPicker(initialColor, anchorPreview, e5, onColorChange) {
       let colorPicker = new ColorPicker();
       colorPicker.element.style.position = "absolute";
       colorPicker.element.classList.add("floating-picker");
       let _docEventHandler = (docEvent) => {
         if (docEvent === e5) return;
         if (!(docEvent.target instanceof Node)) return;
-        if (docEvent.target == colorPreview) return;
+        if (docEvent.target == anchorPreview) return;
         const targetElement = docEvent.target;
         const parentElement = targetElement.parentElement;
         if (colorPicker.element.contains(targetElement)) return;
@@ -9139,18 +9193,66 @@ Is it scaring you off?`,
         document.removeEventListener("mousedown", _docEventHandler);
       };
       document.addEventListener("mousedown", _docEventHandler);
-      if (this.theme.cssProperties[name]) {
-        colorPicker.currentColor = w(this.theme.cssProperties[name]);
+      if (initialColor) {
+        colorPicker.currentColor = w(initialColor);
       }
       colorPicker.onChange = async () => {
-        colorPreview.style.setProperty(
-          "--current-color",
-          colorPicker.currentColor.toHex()
-        );
-        await this.saveThemeData();
-        setTheme(this.name);
+        await onColorChange(colorPicker.currentColor.toHex());
       };
-      colorPreview.parentElement?.appendChild(colorPicker.render());
+      anchorPreview.parentElement?.appendChild(colorPicker.render());
+    }
+    openColorPicker(name, colorPreview, e5) {
+      this.openFloatingColorPicker(
+        this.theme.cssProperties[name] || "",
+        colorPreview,
+        e5,
+        async (hex) => {
+          colorPreview.style.setProperty("--current-color", hex);
+          await this.saveThemeData();
+          setTheme(this.name);
+        }
+      );
+    }
+    openBackgroundColorPicker(e5) {
+      this.openFloatingColorPicker(
+        this.selectedBackgroundColor,
+        this.backgroundColorPreview,
+        e5,
+        async (hex) => {
+          this.selectedBackgroundColor = hex;
+          this.applyBackgroundColorUI(hex);
+          await this.saveThemeData();
+          await setTheme(this.name);
+          await setBackground(this.name);
+        }
+      );
+    }
+    applyBackgroundColorUI(hex) {
+      this.backgroundColorPreview.style.setProperty("--current-color", hex);
+      this.imagePreviewContainer.style.setProperty("--theme-editor-bg-color", hex);
+      this.backgroundColorHexInput.value = hex;
+    }
+    applyBackgroundModeUI(mode) {
+      this.backgroundMode = mode;
+      if (mode === "color") {
+        this.content.classList.add("using-background-color");
+        this.themeGeneratorIsOpen = false;
+        this.updateThemeGenerator();
+        this.imageModeButton.classList.remove("active");
+        this.colorModeButton.classList.add("active");
+        this.applyBackgroundColorUI(this.selectedBackgroundColor);
+      } else {
+        this.content.classList.remove("using-background-color");
+        this.imageModeButton.classList.add("active");
+        this.colorModeButton.classList.remove("active");
+        this.imagePreviewContainer.style.removeProperty("--theme-editor-bg-color");
+      }
+    }
+    async setBackgroundMode(mode) {
+      if (this.backgroundMode === mode) return;
+      this.applyBackgroundModeUI(mode);
+      await this.saveThemeData();
+      await updateTheme(this.name);
     }
     async saveThemeData() {
       await browser.runtime.sendMessage({
@@ -9165,6 +9267,11 @@ Is it scaring you off?`,
         this.theme.cssProperties[colorName] = colorPreview.style.getPropertyValue("--current-color");
       });
       this.theme.displayName = this.displayNameInput.value;
+      if (this.backgroundMode === "color") {
+        this.theme.cssProperties["--color-background"] = this.selectedBackgroundColor;
+      } else {
+        delete this.theme.cssProperties["--color-background"];
+      }
       if (this.theme.cssProperties["--color-base00"] && this.theme.cssProperties["--color-base02"] && this.theme.cssProperties["--color-text"]) {
         let base00 = w(this.theme.cssProperties["--color-base00"]);
         let darkenColor;
@@ -9459,6 +9566,68 @@ Is it scaring you off?`,
       });
       return colorPickerElement;
     }
+    createBackgroundModeToggle() {
+      let toggleContainer = document.createElement("div");
+      toggleContainer.classList.add("background-mode-toggle");
+      this.imageModeButton.type = "button";
+      this.imageModeButton.classList.add("background-mode-button", "active");
+      this.imageModeButton.textContent = "Image";
+      this.imageModeButton.addEventListener("click", async () => {
+        await this.setBackgroundMode("image");
+      });
+      this.colorModeButton.type = "button";
+      this.colorModeButton.classList.add("background-mode-button");
+      this.colorModeButton.textContent = "Color";
+      this.colorModeButton.addEventListener("click", async () => {
+        await this.setBackgroundMode("color");
+      });
+      toggleContainer.appendChild(this.imageModeButton);
+      toggleContainer.appendChild(this.colorModeButton);
+      return toggleContainer;
+    }
+    createBackgroundColorContainer() {
+      let container = document.createElement("div");
+      container.classList.add("background-color-picker-container");
+      let label = document.createElement("span");
+      label.classList.add("background-color-label");
+      label.textContent = "Background color";
+      let previewWrapper = document.createElement("div");
+      previewWrapper.classList.add("color-picker-preview-wrapper");
+      this.backgroundColorPreview.classList.add(
+        "color-preview-bubble",
+        "background-color-bubble"
+      );
+      this.backgroundColorPreview.style.setProperty(
+        "--current-color",
+        this.selectedBackgroundColor
+      );
+      this.backgroundColorPreview.addEventListener("click", (e5) => {
+        if (!previewWrapper.querySelector(".floating-picker")) {
+          this.openBackgroundColorPicker(e5);
+        }
+      });
+      previewWrapper.appendChild(this.backgroundColorPreview);
+      this.backgroundColorHexInput.classList.add("background-color-hex-input");
+      this.backgroundColorHexInput.value = this.selectedBackgroundColor;
+      this.backgroundColorHexInput.addEventListener("change", async () => {
+        const raw = this.backgroundColorHexInput.value.trim();
+        const parsed = w(raw);
+        if (isValidHexColor(raw) && parsed.isValid()) {
+          const hex = parsed.toHex();
+          this.selectedBackgroundColor = hex;
+          this.applyBackgroundColorUI(hex);
+          await this.saveThemeData();
+          await setTheme(this.name);
+          await setBackground(this.name);
+        } else {
+          this.backgroundColorHexInput.value = this.selectedBackgroundColor;
+        }
+      });
+      container.appendChild(label);
+      container.appendChild(previewWrapper);
+      container.appendChild(this.backgroundColorHexInput);
+      return container;
+    }
     createFileInputContainer() {
       let fileInputContainer = document.createElement("div");
       fileInputContainer.classList.add("file-and-theme-button-container");
@@ -9501,7 +9670,9 @@ Is it scaring you off?`,
       this.content.classList.add("custom-theme-maker");
       this.content.appendChild(this.createDisplayNameInput());
       this.content.appendChild(this.createImagePreviewContainer());
+      this.content.appendChild(this.createBackgroundModeToggle());
       this.content.appendChild(this.createFileInputContainer());
+      this.content.appendChild(this.createBackgroundColorContainer());
       this.content.appendChild(this.createColorPickers());
       this.content.appendChild(this.createRemoveButton());
       this.element.appendChild(this.content);
@@ -9514,6 +9685,13 @@ Is it scaring you off?`,
     async load(theme) {
       this.displayNameInput.value = theme.displayName;
       await this.backgroundImageInput.loadImageData();
+      if (theme.cssProperties["--color-background"]) {
+        this.selectedBackgroundColor = theme.cssProperties["--color-background"];
+        this.applyBackgroundModeUI("color");
+      } else {
+        this.selectedBackgroundColor = theme.cssProperties["--color-base00"] || "#1a1a1a";
+        this.applyBackgroundModeUI("image");
+      }
       this.updateColorPreviews();
     }
     onClosed(realUserIntent) {
