@@ -323,7 +323,7 @@
     }
   }
   var splashtexts = [
-    `It even works under water!`,
+    `It even works under water! (I think)`,
     `Hoelang is een chinees.`,
     `404 Splashtext not found`,
     `Don't Smartschool 
@@ -367,6 +367,7 @@
     `Made by Lukas`,
     `Made by Bjarne`,
     `Made by Sibe`,
+    `Made by Jasper`,
     `Not made in China!`,
     `How did we get here?`,
     `Aboo?!`,
@@ -451,7 +452,23 @@ Is it scaring you off?`,
     `Error 418 
  I'm a tea pot...`,
     `Met 100+ splash texts!`,
-    `Do it`
+    `Do it`,
+    `Doei Dag Duif`,
+    `Kinder Bueno!!!!`,
+    `Associale gsm verslaafde`,
+    `\u274C Bitch \u274C \u2705Beeeeaaaath\u2705`,
+    `Mevrouw Couck! \u{1F36A}\u{1F475}\u{1F3FB}\u{1F4D7}\u{1F3DB}\uFE0F`,
+    `k StA hIeR niEt iN mijNe ZwEmBroEk h\xE9!`,
+    `Meneer Shoofs \u{1F45E}\u{1F921}\u{1F45A}\u{1F45A}\u{1F455}\u{1F455}\u{1F921}\u{1F921}\u{1FA73}\u{1FA73}`,
+    `Ja we gaan een oEfEniNgSkE doen en dan gaan we een toEtsKe inplannen`,
+    `\u{1F9E5}\u{1F350}`,
+    `Jaspeer`,
+    `Jaspeer \u{1F9E5}\u{1F350}`,
+    `Heb jij een beetje concentratieprobleempjes???`,
+    `Als je dit leest ik het een teken dat je Jasper een hele Kinder Bueno moet geven!!`,
+    `Als je dit leest ik het een teken dat je Jasper een loly moet geven!!`,
+    `Gloek Gloek Gloek`,
+    `IN MIJNE TIJD!!`
   ];
   function getSplashText() {
     return splashtexts[Math.floor(Math.random() * splashtexts.length)];
@@ -4983,7 +5000,9 @@ Is it scaring you off?`,
       throw new Error("Invalid theme name or colors.");
     }
     const colors = theme["cssProperties"];
-    if (Object.keys(colors).some((key) => !colorKeys.includes(key) && !optionalColorKeys.includes(key))) {
+    if (Object.keys(colors).some(
+      (key) => !colorKeys.includes(key) && !optionalColorKeys.includes(key)
+    )) {
       throw new Error("Dit thema bevat kleurinstellingen die niet worden ondersteund.");
     }
     const cssProperties = {};
@@ -5921,6 +5940,16 @@ Is it scaring you off?`,
           this.themeSelector.currentTiles.forEach((tile) => {
             tile.updateSelection();
           });
+          const autoThemeButton = document.getElementById(
+            "settings-page-auto-theme-button"
+          );
+          if (autoThemeButton) {
+            autoThemeButton.checked = Boolean(settings.appearance.autoTheme);
+          }
+          await this.populateSystemThemeSelects(
+            settings.appearance.lightTheme,
+            settings.appearance.darkTheme
+          );
           const randomThemeButton = document.getElementById(
             "settings-page-random-theme-button"
           );
@@ -6224,6 +6253,21 @@ Is it scaring you off?`,
           settings.appearance.news = getCheckboxValue(
             "settings-page-show-news-button"
           );
+          settings.appearance.autoTheme = getCheckboxValue(
+            "settings-page-auto-theme-button"
+          );
+          const lightThemeSelect = document.getElementById(
+            "settings-page-light-theme-select"
+          );
+          if (lightThemeSelect && lightThemeSelect.value) {
+            settings.appearance.lightTheme = lightThemeSelect.value;
+          }
+          const darkThemeSelect = document.getElementById(
+            "settings-page-dark-theme-select"
+          );
+          if (darkThemeSelect && darkThemeSelect.value) {
+            settings.appearance.darkTheme = darkThemeSelect.value;
+          }
           const justEnabledRandomTheme = !previousSettings.appearance.randomTheme && getCheckboxValue("settings-page-random-theme-button");
           settings.appearance.randomTheme = getCheckboxValue(
             "settings-page-random-theme-button"
@@ -6244,6 +6288,11 @@ Is it scaring you off?`,
             settings.appearance,
             justEnabledRandomTheme || randomThemeIntervalChanged
           );
+          if (settings.appearance.autoTheme && !settings.appearance.randomTheme) {
+            this.themeSelector.currentTiles.forEach((tile) => {
+              tile.updateSelection();
+            });
+          }
           if (JSON.stringify(settings.appearance.weatherOverlay) !== JSON.stringify(previousSettings.appearance.weatherOverlay) && !liteMode) {
             applyWeatherEffects(settings.appearance.weatherOverlay);
           }
@@ -6593,6 +6642,19 @@ Is it scaring you off?`,
           this.settingsPage.appendChild(
             this.backgroundImageSelector.fullContainer
           );
+          this.settingsPage.appendChild(createSectionTitle("System theme"));
+          this.settingsPage.appendChild(
+            createDescription(
+              "Automatically switch between a light and dark theme based on your system appearance."
+            )
+          );
+          this.settingsPage.appendChild(
+            createSettingsButtonWithLabel(
+              "settings-page-auto-theme-button",
+              "Follow system theme"
+            )
+          );
+          this.settingsPage.appendChild(this.createSystemThemeSelectors());
           this.settingsPage.appendChild(
             createSectionTitle("Random theme")
           );
@@ -7002,6 +7064,104 @@ Is it scaring you off?`,
         default:
           break;
       }
+    }
+    createSystemThemeSelectors() {
+      const container = document.createElement("div");
+      container.classList.add("settings-page-auto-theme-selectors");
+      const rows = [
+        {
+          id: "settings-page-light-theme-select",
+          label: "Light mode theme",
+          icon: sunSvg
+        },
+        {
+          id: "settings-page-dark-theme-select",
+          label: "Dark mode theme",
+          icon: moonSvg
+        }
+      ];
+      rows.forEach(({ id, label, icon }) => {
+        const row = document.createElement("label");
+        row.classList.add("settings-page-auto-theme-row");
+        row.htmlFor = id;
+        const labelWrap = document.createElement("span");
+        labelWrap.classList.add("settings-page-auto-theme-label");
+        labelWrap.innerHTML = icon;
+        const text = document.createElement("span");
+        text.innerText = label;
+        labelWrap.appendChild(text);
+        const select = document.createElement("select");
+        select.id = id;
+        select.classList.add("settings-page-theme-select");
+        row.appendChild(labelWrap);
+        row.appendChild(select);
+        container.appendChild(row);
+      });
+      return container;
+    }
+    async populateSystemThemeSelects(lightThemeValue, darkThemeValue) {
+      const lightSelect = document.getElementById(
+        "settings-page-light-theme-select"
+      );
+      const darkSelect = document.getElementById(
+        "settings-page-dark-theme-select"
+      );
+      if (!lightSelect || !darkSelect) return;
+      const [themes, categories] = await Promise.all([
+        browser.runtime.sendMessage({
+          action: "getThemes",
+          categories: ["all"],
+          includeHidden: false
+        }),
+        browser.runtime.sendMessage({
+          action: "getThemeCategories",
+          includeHidden: true
+        })
+      ]);
+      const hiddenSet = new Set(categories["hidden"] ?? []);
+      const lightSet = new Set(categories["light"] ?? []);
+      const darkSet = new Set(categories["dark"] ?? []);
+      const customSet = new Set(categories["custom"] ?? []);
+      const groups = [
+        { label: "Light", keys: [] },
+        { label: "Dark", keys: [] },
+        { label: "Custom", keys: [] },
+        { label: "Other", keys: [] }
+      ];
+      for (const key of Object.keys(themes)) {
+        if (hiddenSet.has(key)) continue;
+        if (customSet.has(key)) {
+          groups[2].keys.push(key);
+        } else if (lightSet.has(key)) {
+          groups[0].keys.push(key);
+        } else if (darkSet.has(key)) {
+          groups[1].keys.push(key);
+        } else {
+          groups[3].keys.push(key);
+        }
+      }
+      const fillSelect = (select, selectedValue, fallbackValue) => {
+        select.innerHTML = "";
+        for (const group of groups) {
+          if (group.keys.length === 0) continue;
+          const optgroup = document.createElement("optgroup");
+          optgroup.label = group.label;
+          for (const key of group.keys) {
+            const option = document.createElement("option");
+            option.value = key;
+            option.innerText = themes[key]?.displayName || key;
+            optgroup.appendChild(option);
+          }
+          select.appendChild(optgroup);
+        }
+        if (themes[selectedValue] && !hiddenSet.has(selectedValue)) {
+          select.value = selectedValue;
+        } else if (themes[fallbackValue]) {
+          select.value = fallbackValue;
+        }
+      };
+      fillSelect(lightSelect, lightThemeValue, "white");
+      fillSelect(darkSelect, darkThemeValue, "default");
     }
   };
   var settingsWindow;
@@ -7813,7 +7973,7 @@ Is it scaring you off?`,
 
   // src/main-features/appearance/background-image.ts
   async function setBackground(themeName) {
-    function displayBackgroundImage(imageSrc, backgroundColor) {
+    function displayBackgroundImage(imageSrc, backgroundColor2) {
       document.documentElement.style.setProperty(
         "--background-color",
         `transparent`
@@ -7828,15 +7988,15 @@ Is it scaring you off?`,
       );
       imgContainer.style.top = transparentTopbar ? "0px" : "41px";
       imgContainer.style.height = transparentTopbar ? "100vh" : "";
-      if (backgroundColor) {
-        imgContainer.style.setProperty("background", backgroundColor, "important");
+      if (backgroundColor2) {
+        imgContainer.style.setProperty("background", backgroundColor2, "important");
       } else {
         imgContainer.style.removeProperty("background");
       }
       let img = document.getElementById("smpp-background-image") || document.createElement("img");
       img.id = "smpp-background-image";
       img.classList.add("smpp-background-image");
-      if (imageSrc && !backgroundColor) {
+      if (imageSrc && !backgroundColor2) {
         img.classList.remove("image-not-available");
         img.src = imageSrc;
       } else {
@@ -9245,7 +9405,9 @@ Is it scaring you off?`,
         this.content.classList.remove("using-background-color");
         this.imageModeButton.classList.add("active");
         this.colorModeButton.classList.remove("active");
-        this.imagePreviewContainer.style.removeProperty("--theme-editor-bg-color");
+        this.imagePreviewContainer.style.removeProperty(
+          "--theme-editor-bg-color"
+        );
       }
     }
     async setBackgroundMode(mode) {
@@ -16938,6 +17100,29 @@ ${code}`;
     }
     return next;
   }
+  var autoThemeListenerInitialized = false;
+  function getSystemPreferredTheme(appearance) {
+    const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+    return prefersDark ? appearance.darkTheme || "default" : appearance.lightTheme || "white";
+  }
+  function initAutoThemeListener() {
+    if (autoThemeListenerInitialized) return;
+    autoThemeListenerInitialized = true;
+    window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", async (event) => {
+      const latestSettings = await browser.runtime.sendMessage({
+        action: "getSettingsData"
+      });
+      if (!latestSettings.appearance.autoTheme || latestSettings.appearance.randomTheme) {
+        return;
+      }
+      const targetTheme = event.matches ? latestSettings.appearance.darkTheme || "default" : latestSettings.appearance.lightTheme || "white";
+      await setTheme(targetTheme);
+      await setBackground(targetTheme);
+      settingsWindow?.themeSelector?.currentTiles?.forEach((tile) => {
+        tile.updateSelection();
+      });
+    });
+  }
   async function applyRandomTheme(appearance, chooseNew = false) {
     if (themeTimer) {
       clearTimeout(themeTimer);
@@ -16947,7 +17132,6 @@ ${code}`;
       localStorage.removeItem("smpp-theme-date");
       localStorage.removeItem("smpp-theme-theme");
       localStorage.removeItem("smpp-theme-interval");
-      await setBackground(appearance.theme);
       return;
     }
     const interval = getRandomThemeInterval(appearance);
@@ -17018,10 +17202,15 @@ ${code}`;
       "smpp-topbar-transparent",
       appearance.topNavBackgroundHidden
     );
-    if (!appearance.randomTheme) {
-      await setTheme(appearance.theme);
+    initAutoThemeListener();
+    if (appearance.randomTheme) {
+      await applyRandomTheme(appearance, forceRandomTheme);
+    } else {
+      await applyRandomTheme(appearance, forceRandomTheme);
+      const targetTheme = appearance.autoTheme ? getSystemPreferredTheme(appearance) : appearance.theme;
+      await setTheme(targetTheme);
+      await setBackground(targetTheme);
     }
-    await applyRandomTheme(appearance, forceRandomTheme);
     updateNews(appearance.news);
     updateTabLogo(appearance.tabLogo);
     if (onLoginPage) {

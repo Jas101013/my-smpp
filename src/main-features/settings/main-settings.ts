@@ -2,7 +2,7 @@ import { BaseWindow } from "../modules/windows.js";
 import { originalUsername } from "../main.js";
 import { ImageSelector } from "../modules/images.js";
 import { createButtonWithLabel } from "../appearance/ui.js";
-import { trashSvg } from "../../fixes-utils/svgs.js";
+import { moonSvg, sunSvg, trashSvg } from "../../fixes-utils/svgs.js";
 import { browser, getExtensionImage } from "../../common/utils.js";
 import {
   applyProfile,
@@ -20,7 +20,7 @@ import { loadQuickSettings } from "./quick-settings.js";
 import { globalChatEnabled } from "../globalchat.js";
 import { createTextInput, createButton } from "../appearance/ui.js";
 import { applyProfilePicture } from "../profile.js";
-import { ThemeSelector } from "../appearance/themes.js";
+import { ThemeSelector, type Theme } from "../appearance/themes.js";
 import type { Quicks } from "../quick-menu/config.js";
 import type { Keybind } from "../keybinds.js";
 
@@ -31,6 +31,9 @@ export type Settings = {
   };
   appearance: {
     theme: string;
+    autoTheme: boolean;
+    lightTheme: string;
+    darkTheme: string;
     randomTheme: boolean;
     randomThemeInterval: "week" | "day" | "afternoon" | "hour";
     topNavBackgroundHidden: boolean;
@@ -368,6 +371,18 @@ export class SettingsWindow extends BaseWindow {
         this.themeSelector.currentTiles.forEach((tile) => {
           tile.updateSelection();
         });
+
+        const autoThemeButton = document.getElementById(
+          "settings-page-auto-theme-button"
+        ) as HTMLInputElement | null;
+        if (autoThemeButton) {
+          autoThemeButton.checked = Boolean(settings.appearance.autoTheme);
+        }
+
+        await this.populateSystemThemeSelects(
+          settings.appearance.lightTheme,
+          settings.appearance.darkTheme
+        );
 
         const randomThemeButton = document.getElementById(
           "settings-page-random-theme-button"
@@ -779,6 +794,24 @@ export class SettingsWindow extends BaseWindow {
         settings.appearance.news = getCheckboxValue(
           "settings-page-show-news-button"
         );
+        settings.appearance.autoTheme = getCheckboxValue(
+          "settings-page-auto-theme-button"
+        );
+
+        const lightThemeSelect = document.getElementById(
+          "settings-page-light-theme-select"
+        ) as HTMLSelectElement | null;
+        if (lightThemeSelect && lightThemeSelect.value) {
+          settings.appearance.lightTheme = lightThemeSelect.value;
+        }
+
+        const darkThemeSelect = document.getElementById(
+          "settings-page-dark-theme-select"
+        ) as HTMLSelectElement | null;
+        if (darkThemeSelect && darkThemeSelect.value) {
+          settings.appearance.darkTheme = darkThemeSelect.value;
+        }
+
         const justEnabledRandomTheme =
           !previousSettings.appearance.randomTheme &&
           getCheckboxValue("settings-page-random-theme-button");
@@ -816,6 +849,12 @@ export class SettingsWindow extends BaseWindow {
           settings.appearance,
           justEnabledRandomTheme || randomThemeIntervalChanged
         );
+
+        if (settings.appearance.autoTheme && !settings.appearance.randomTheme) {
+          this.themeSelector.currentTiles.forEach((tile) => {
+            tile.updateSelection();
+          });
+        }
 
         // Apply weather effects if they changed
         if (
@@ -1281,6 +1320,20 @@ export class SettingsWindow extends BaseWindow {
           this.backgroundImageSelector.fullContainer
         );
 
+        this.settingsPage.appendChild(createSectionTitle("System theme"));
+        this.settingsPage.appendChild(
+          createDescription(
+            "Automatically switch between a light and dark theme based on your system appearance."
+          )
+        );
+        this.settingsPage.appendChild(
+          createSettingsButtonWithLabel(
+            "settings-page-auto-theme-button",
+            "Follow system theme"
+          )
+        );
+        this.settingsPage.appendChild(this.createSystemThemeSelectors());
+
         this.settingsPage.appendChild(
           createSectionTitle("Random theme")
         );
@@ -1742,6 +1795,131 @@ export class SettingsWindow extends BaseWindow {
       default:
         break;
     }
+  }
+
+  createSystemThemeSelectors(): HTMLDivElement {
+    const container = document.createElement("div");
+    container.classList.add("settings-page-auto-theme-selectors");
+
+    const rows: Array<{
+      id: string;
+      label: string;
+      icon: string;
+    }> = [
+      {
+        id: "settings-page-light-theme-select",
+        label: "Light mode theme",
+        icon: sunSvg,
+      },
+      {
+        id: "settings-page-dark-theme-select",
+        label: "Dark mode theme",
+        icon: moonSvg,
+      },
+    ];
+
+    rows.forEach(({ id, label, icon }) => {
+      const row = document.createElement("label");
+      row.classList.add("settings-page-auto-theme-row");
+      row.htmlFor = id;
+
+      const labelWrap = document.createElement("span");
+      labelWrap.classList.add("settings-page-auto-theme-label");
+      labelWrap.innerHTML = icon;
+
+      const text = document.createElement("span");
+      text.innerText = label;
+      labelWrap.appendChild(text);
+
+      const select = document.createElement("select");
+      select.id = id;
+      select.classList.add("settings-page-theme-select");
+
+      row.appendChild(labelWrap);
+      row.appendChild(select);
+      container.appendChild(row);
+    });
+
+    return container;
+  }
+
+  async populateSystemThemeSelects(
+    lightThemeValue: string,
+    darkThemeValue: string
+  ) {
+    const lightSelect = document.getElementById(
+      "settings-page-light-theme-select"
+    ) as HTMLSelectElement | null;
+    const darkSelect = document.getElementById(
+      "settings-page-dark-theme-select"
+    ) as HTMLSelectElement | null;
+    if (!lightSelect || !darkSelect) return;
+
+    const [themes, categories] = await Promise.all([
+      browser.runtime.sendMessage({
+        action: "getThemes",
+        categories: ["all"],
+        includeHidden: false,
+      }) as Promise<Record<string, Theme>>,
+      browser.runtime.sendMessage({
+        action: "getThemeCategories",
+        includeHidden: true,
+      }) as Promise<Record<string, string[]>>,
+    ]);
+
+    const hiddenSet = new Set(categories["hidden"] ?? []);
+    const lightSet = new Set(categories["light"] ?? []);
+    const darkSet = new Set(categories["dark"] ?? []);
+    const customSet = new Set(categories["custom"] ?? []);
+
+    const groups: Array<{ label: string; keys: string[] }> = [
+      { label: "Light", keys: [] },
+      { label: "Dark", keys: [] },
+      { label: "Custom", keys: [] },
+      { label: "Other", keys: [] },
+    ];
+
+    for (const key of Object.keys(themes)) {
+      if (hiddenSet.has(key)) continue;
+      if (customSet.has(key)) {
+        groups[2]!.keys.push(key);
+      } else if (lightSet.has(key)) {
+        groups[0]!.keys.push(key);
+      } else if (darkSet.has(key)) {
+        groups[1]!.keys.push(key);
+      } else {
+        groups[3]!.keys.push(key);
+      }
+    }
+
+    const fillSelect = (
+      select: HTMLSelectElement,
+      selectedValue: string,
+      fallbackValue: string
+    ) => {
+      select.innerHTML = "";
+      for (const group of groups) {
+        if (group.keys.length === 0) continue;
+        const optgroup = document.createElement("optgroup");
+        optgroup.label = group.label;
+        for (const key of group.keys) {
+          const option = document.createElement("option");
+          option.value = key;
+          option.innerText = themes[key]?.displayName || key;
+          optgroup.appendChild(option);
+        }
+        select.appendChild(optgroup);
+      }
+
+      if (themes[selectedValue] && !hiddenSet.has(selectedValue)) {
+        select.value = selectedValue;
+      } else if (themes[fallbackValue]) {
+        select.value = fallbackValue;
+      }
+    };
+
+    fillSelect(lightSelect, lightThemeValue, "white");
+    fillSelect(darkSelect, darkThemeValue, "default");
   }
 }
 

@@ -5,6 +5,9 @@
   },
   "appearance": {
     "theme": null,
+    "autoTheme": "boolean",
+    "lightTheme": null,
+    "darkTheme": null,
     "randomTheme": "boolean",
     "randomThemeInterval": ["week", "day", "afternoon", "hour"],
     "topNavBackgroundHidden": "boolean",

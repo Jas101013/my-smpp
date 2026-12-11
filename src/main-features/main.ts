@@ -50,6 +50,7 @@ import {
 } from "./settings/quick-settings.js";
 import {
   createSettingsWindow,
+  settingsWindow,
   type Settings,
 } from "./settings/main-settings.js";
 import { quickLoad } from "./quick-menu/quick.js";
@@ -339,6 +340,45 @@ function getNextRandomThemeBoundary(
   return next;
 }
 
+let autoThemeListenerInitialized = false;
+
+function getSystemPreferredTheme(appearance: Settings["appearance"]): string {
+  const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+  return prefersDark
+    ? appearance.darkTheme || "default"
+    : appearance.lightTheme || "white";
+}
+
+function initAutoThemeListener() {
+  if (autoThemeListenerInitialized) return;
+  autoThemeListenerInitialized = true;
+
+  window
+    .matchMedia("(prefers-color-scheme: dark)")
+    .addEventListener("change", async (event) => {
+      const latestSettings = (await browser.runtime.sendMessage({
+        action: "getSettingsData",
+      })) as Settings;
+
+      if (
+        !latestSettings.appearance.autoTheme ||
+        latestSettings.appearance.randomTheme
+      ) {
+        return;
+      }
+
+      const targetTheme = event.matches
+        ? latestSettings.appearance.darkTheme || "default"
+        : latestSettings.appearance.lightTheme || "white";
+
+      await setTheme(targetTheme);
+      await setBackground(targetTheme);
+      settingsWindow?.themeSelector?.currentTiles?.forEach((tile) => {
+        tile.updateSelection();
+      });
+    });
+}
+
 async function applyRandomTheme(
   appearance: Settings["appearance"],
   chooseNew = false
@@ -352,7 +392,6 @@ async function applyRandomTheme(
     localStorage.removeItem("smpp-theme-date");
     localStorage.removeItem("smpp-theme-theme");
     localStorage.removeItem("smpp-theme-interval");
-    await setBackground(appearance.theme);
     return;
   }
 
@@ -455,11 +494,18 @@ export async function applyAppearance(
     "smpp-topbar-transparent",
     appearance.topNavBackgroundHidden
   );
-  if (!appearance.randomTheme) {
-    await setTheme(appearance.theme);
-  }
+  initAutoThemeListener();
 
-  await applyRandomTheme(appearance, forceRandomTheme);
+  if (appearance.randomTheme) {
+    await applyRandomTheme(appearance, forceRandomTheme);
+  } else {
+    await applyRandomTheme(appearance, forceRandomTheme);
+    const targetTheme = appearance.autoTheme
+      ? getSystemPreferredTheme(appearance)
+      : appearance.theme;
+    await setTheme(targetTheme);
+    await setBackground(targetTheme);
+  }
   updateNews(appearance.news);
   updateTabLogo(appearance.tabLogo);
 

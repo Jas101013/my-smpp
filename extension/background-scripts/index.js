@@ -2050,7 +2050,9 @@
       throw new Error("Invalid theme name or colors.");
     }
     const colors = theme["cssProperties"];
-    if (Object.keys(colors).some((key) => !colorKeys.includes(key) && !optionalColorKeys.includes(key))) {
+    if (Object.keys(colors).some(
+      (key) => !colorKeys.includes(key) && !optionalColorKeys.includes(key)
+    )) {
       throw new Error("Dit thema bevat kleurinstellingen die niet worden ondersteund.");
     }
     const cssProperties = {};
@@ -2380,7 +2382,10 @@
         "background-scripts/data/settings-template.json"
       );
     }
-    settingsTemplate.appearance.theme = Object.keys(await getThemes());
+    const allThemes = Object.keys(await getThemes());
+    settingsTemplate.appearance.theme = allThemes;
+    settingsTemplate.appearance.lightTheme = allThemes;
+    settingsTemplate.appearance.darkTheme = allThemes;
     return settingsTemplate;
   }
   async function getDefaultSettings() {

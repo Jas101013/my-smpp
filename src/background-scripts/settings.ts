@@ -11,7 +11,10 @@ export async function getSettingsTemplate() {
       "background-scripts/data/settings-template.json"
     );
   }
-  settingsTemplate.appearance.theme = Object.keys(await getThemes());
+  const allThemes = Object.keys(await getThemes());
+  settingsTemplate.appearance.theme = allThemes;
+  settingsTemplate.appearance.lightTheme = allThemes;
+  settingsTemplate.appearance.darkTheme = allThemes;
 
   return settingsTemplate;
 }
