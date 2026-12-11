@@ -2458,6 +2458,50 @@ div#smscMainBlockContainer {
   max-height: calc(100vh - 50px) !important;
   overflow-y: scroll !important;
 }
+
+/* Glass effect for course (vakken) side menu and course modules */
+.glass #smscleftnav .smscleftnavcontainer,
+.glass .smscleftnavcontainer,
+.glass .treecollapse:not(:hover),
+.glass .smsc-container--grey {
+  background-color: var(--darken-background) !important;
+  backdrop-filter: var(--small-blur) !important;
+}
+
+.glass .smsc_cm_body,
+.glass .course-session-page__container,
+.glass .classMatesContainer,
+.glass div#smscMain:has(.live__quick-nav) {
+  background: var(--darken-background) !important;
+  background-color: var(--darken-background) !important;
+  backdrop-filter: var(--surface-blur) !important;
+}
+
+.glass #smscMainBlockContainer .smsc_cm_body,
+.glass #smscMainBlockContainer .classMatesContainer,
+.glass .smsc_cm_body .classMatesContainer {
+  background: transparent !important;
+  background-color: transparent !important;
+  backdrop-filter: none !important;
+}
+
+.glass .online-session__list-page .listview__row,
+.glass #smscMain .online-session__list-page .listview__row:hover,
+.glass .frameTable,
+.glass .forum-contentbox {
+  background-color: var(--darken-background) !important;
+  backdrop-filter: var(--medium-blur) !important;
+}
+
+.glass .smscBlockContainer_top,
+.glass .smscBlockContainer_left,
+.glass .smscBlockContainer_right,
+.glass .cooperate_title,
+.glass .uploadzone-attachment,
+.glass .uploadzone-default-attachment-txt {
+  background-color: var(--darken-background) !important;
+  backdrop-filter: var(--small-blur) !important;
+}
 .uploadzone .folders {
   width: auto !important;
   max-width: 400px !important;
