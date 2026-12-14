@@ -5330,7 +5330,10 @@ smsc-inlineeditor.smsc-table__cell--inlineeditor {
   background-color: transparent !important;
 }
 #result-table {
-  color: var(--color-text, black);
+  color: var(--color-text) !important;
+}
+#result-table td {
+  color: var(--color-text) !important;
 }
 .smsc-contextmenu__content {
   background-color: var(--color-base01) !important;
@@ -7395,12 +7398,51 @@ span.empty-state__label.js-empty-state-label {
   backdrop-filter: var(--medium-blur) !important;
   background-color: var(--darken-background) !important;
 }
+body:has(> #smscleftnav):has(> #smscMain.showLeftNav) > .smpp-background-image-container,
 body:has(.view_lpath_left_parts) .smpp-background-image-container {
   position: fixed !important;
   inset: 0 !important;
   width: 100% !important;
   height: 100% !important;
   z-index: -1 !important;
+}
+#show-grid {
+  width: 100% !important;
+  aspect-ratio: 1 / 1 !important;
+  height: auto !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 0 !important;
+  box-sizing: border-box !important;
+  background: var(--color-base01) !important;
+  background-image: none !important;
+  border: 2px solid var(--color-base02) !important;
+  border-radius: 1rem !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.glass #show-grid {
+  background: var(--color-base01) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+#show-grid:hover {
+  background: var(--color-base02) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+#show-grid-icon {
+  width: 24px !important;
+  height: 24px !important;
+  margin: 0 !important;
+  object-fit: contain;
+}
+#show-grid-label {
+  display: none !important;
 }
 
 /* src/styles/fixes/login.css */
@@ -7760,6 +7802,16 @@ quick-reply {
 .searchInputField {
   background-color: var(--color-base01) !important;
 }
+:has(> #tomain),
+#tomain,
+#toco {
+  background-color: transparent !important;
+  background-image: none !important;
+}
+.compose_title,
+.compose_title label {
+  color: var(--color-text) !important;
+}
 #smscTopContainer {
   z-index: auto !important;
   top: 0 !important;
@@ -7777,6 +7829,9 @@ body.modern-ui .homepage__block {
   display: flex !important;
   flex-direction: row !important;
   justify-content: center !important;
+}
+body:has(> #smscleftnav) > #smscMain.showLeftNav {
+  height: auto !important;
 }
 #smscMain:has(.studentInfo) {
   flex-direction: column !important;
@@ -16573,7 +16628,9 @@ body.smpp-pomodoro-active .smpp-widget[data-widget-name=PomodoroWidget] {
 body.smpp-pomodoro-active .smpp-widget[data-widget-name=PomodoroWidget] .smpp-widget-content {
   pointer-events: auto !important;
 }
-.smpp-pomo-popup {
+
+/* src/styles/smpp-styles/popup.css */
+.smpp-popup {
   position: fixed;
   inset: 0;
   z-index: 2147483646;
@@ -16583,12 +16640,12 @@ body.smpp-pomodoro-active .smpp-widget[data-widget-name=PomodoroWidget] .smpp-wi
   padding: 1rem;
   background: color-mix(in srgb, var(--color-shadow, #000) 45%, transparent);
   backdrop-filter: brightness(70%) blur(1px);
-  animation: pomo-popup-fade 0.2s ease-out;
+  animation: popup-fade 0.2s ease-out;
 }
-.glass .smpp-pomo-popup {
+.glass .smpp-popup {
   backdrop-filter: none;
 }
-.smpp-pomo-popup-card {
+.smpp-popup-card {
   background: var(--color-base01);
   border: 3px solid var(--color-base02);
   border-radius: 2rem;
@@ -16598,23 +16655,23 @@ body.smpp-pomodoro-active .smpp-widget[data-widget-name=PomodoroWidget] .smpp-wi
   width: 100%;
   text-align: center;
   color: var(--color-text);
-  animation: pomo-popup-pop 0.3s cubic-bezier(0.01, 1.13, 0.32, 0.96);
+  animation: popup-pop 0.3s cubic-bezier(0.01, 1.13, 0.32, 0.96);
 }
-.glass .smpp-pomo-popup-card {
+.glass .smpp-popup-card {
   background: var(--darken-background);
   backdrop-filter: var(--surface-blur);
 }
-.smpp-pomo-popup-title {
+.smpp-popup-title {
   margin: 0 0 1rem 0;
   font-size: 1.8rem;
 }
-.smpp-pomo-popup-message {
+.smpp-popup-message {
   margin: 0 0 1.5rem 0;
   font-size: 1.4rem;
   line-height: 1.5;
   opacity: 0.8;
 }
-.smpp-pomo-popup-check {
+.smpp-popup-check {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -16631,10 +16688,10 @@ body.smpp-pomodoro-active .smpp-widget[data-widget-name=PomodoroWidget] .smpp-wi
   border-radius: 0.75rem;
   transition: opacity 0.15s ease-in-out;
 }
-.smpp-pomo-popup-check:hover {
+.smpp-popup-check:hover {
   opacity: 1;
 }
-.smpp-pomo-popup-check input {
+.smpp-popup-check input {
   appearance: none !important;
   -webkit-appearance: none !important;
   position: relative;
@@ -16652,37 +16709,37 @@ body.smpp-pomodoro-active .smpp-widget[data-widget-name=PomodoroWidget] .smpp-wi
   cursor: pointer;
   box-shadow: inset 0 1px 2px color-mix(in srgb, var(--color-shadow) 35%, transparent);
 }
-.enableAnimations .smpp-pomo-popup-check input {
+.enableAnimations .smpp-popup-check input {
   transition:
     background-color 0.15s ease-in-out,
     border-color 0.15s ease-in-out,
     background-size 0.2s cubic-bezier(0.01, 1.13, 0.32, 0.96);
 }
-.smpp-pomo-popup-check:hover input {
+.smpp-popup-check:hover input {
   border-color: var(--color-accent, var(--color-green)) !important;
 }
-.smpp-pomo-popup-check input:focus-visible {
+.smpp-popup-check input:focus-visible {
   outline: 2px solid var(--color-accent, var(--color-green));
   outline-offset: 2px;
 }
-.smpp-pomo-popup-check input:active {
+.smpp-popup-check input:active {
   scale: 0.9;
 }
-.smpp-pomo-popup-check input:checked {
+.smpp-popup-check input:checked {
   background-color: var(--color-accent, var(--color-green)) !important;
   border-color: var(--color-accent, var(--color-green)) !important;
   background-size: 70% 70% !important;
 }
-.glass .smpp-pomo-popup-check input:not(:checked) {
+.glass .smpp-popup-check input:not(:checked) {
   background-color: color-mix(in srgb, var(--color-base01) 55%, transparent) !important;
   backdrop-filter: var(--medium-blur);
 }
-.smpp-pomo-popup-buttons {
+.smpp-popup-buttons {
   display: flex;
   gap: 1rem;
   justify-content: center;
 }
-.smpp-pomo-popup-btn {
+.smpp-popup-btn {
   flex: 1;
   padding: 0.75rem 1.5rem;
   border: 2px solid var(--color-base02);
@@ -16694,7 +16751,7 @@ body.smpp-pomodoro-active .smpp-widget[data-widget-name=PomodoroWidget] .smpp-wi
   font-weight: 500;
   cursor: pointer;
 }
-.enableAnimations .smpp-pomo-popup-btn {
+.enableAnimations .smpp-popup-btn {
   transition-property:
     color,
     background-color,
@@ -16702,22 +16759,26 @@ body.smpp-pomodoro-active .smpp-widget[data-widget-name=PomodoroWidget] .smpp-wi
     transform;
   transition: 0.15s ease-in-out;
 }
-.smpp-pomo-popup-btn:active {
+.smpp-popup-btn:active {
   scale: 0.95;
 }
-.smpp-pomo-popup-cancel:hover {
+.smpp-popup-btn:only-child {
+  flex: 0 1 auto;
+  min-width: 12rem;
+}
+.smpp-popup-cancel:hover {
   background-color: var(--color-base02);
   border-color: var(--color-base03);
 }
-.smpp-pomo-popup-confirm {
+.smpp-popup-confirm {
   background-color: var(--color-base02);
   border-color: var(--color-base03);
 }
-.smpp-pomo-popup-confirm:hover {
+.smpp-popup-confirm:hover {
   background-color: var(--color-base03);
   border-color: var(--color-accent, var(--color-green));
 }
-@keyframes pomo-popup-fade {
+@keyframes popup-fade {
   from {
     opacity: 0;
   }
@@ -16725,7 +16786,7 @@ body.smpp-pomodoro-active .smpp-widget[data-widget-name=PomodoroWidget] .smpp-wi
     opacity: 1;
   }
 }
-@keyframes pomo-popup-pop {
+@keyframes popup-pop {
   0% {
     transform: scale(0.85);
     opacity: 0;
