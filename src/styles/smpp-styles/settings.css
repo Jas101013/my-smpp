@@ -470,6 +470,9 @@ label.settings-page-image-button-wrapper:has(input:checked) {
 .settings-page-slider-container:has(#settings-page-weather-overlay-slider),
 .settings-page-slider-container:has(
   #settings-page-weather-overlay-opacity-slider
+),
+.settings-page-slider-container:has(
+  #settings-page-weather-overlay-speed-slider
 ) {
   width: 20rem;
   gap: 1rem;

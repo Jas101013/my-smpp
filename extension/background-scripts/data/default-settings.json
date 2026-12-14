@@ -32,7 +32,9 @@
   "weatherOverlay": {
     "type": "realtime",
     "amount": 0,
-    "opacity": 1
+    "opacity": 1,
+    "speed": 1,
+    "dynamicInteraction": false
   },
   "tabLogo": "sm",
   "news": true,

@@ -44,6 +44,8 @@ export type Settings = {
       type: "realtime" | "rain" | "snow";
       amount: number;
       opacity: number;
+      speed: number;
+      dynamicInteraction: boolean;
     };
     news: boolean;
     tabLogo: "sm" | "smpp";
@@ -458,6 +460,24 @@ export class SettingsWindow extends BaseWindow {
               settings.appearance.weatherOverlay.opacity * 100
             );
           }
+
+          const weatherSpeedSlider = document.getElementById(
+            "settings-page-weather-overlay-speed-slider"
+          );
+          if (weatherSpeedSlider) {
+            (weatherSpeedSlider as HTMLInputElement).value = String(
+              (settings.appearance.weatherOverlay.speed ?? 1) * 100
+            );
+          }
+
+          const weatherDynamicButton = document.getElementById(
+            "settings-page-weather-overlay-dynamic-button"
+          );
+          if (weatherDynamicButton) {
+            (weatherDynamicButton as HTMLInputElement).checked = Boolean(
+              settings.appearance.weatherOverlay.dynamicInteraction
+            );
+          }
         }
 
         // Tab icon
@@ -783,6 +803,13 @@ export class SettingsWindow extends BaseWindow {
           settings.appearance.weatherOverlay.opacity =
             getSliderValue("settings-page-weather-overlay-opacity-slider") /
             100;
+
+          settings.appearance.weatherOverlay.speed =
+            getSliderValue("settings-page-weather-overlay-speed-slider") / 100;
+
+          settings.appearance.weatherOverlay.dynamicInteraction = getCheckboxValue(
+            "settings-page-weather-overlay-dynamic-button"
+          );
         }
         // Tab icon
         const smppIconChecked = getCheckboxValue(
@@ -1506,6 +1533,21 @@ export class SettingsWindow extends BaseWindow {
               "settings-page-weather-overlay-opacity-slider",
               "Opacity",
               false
+            )
+          );
+          this.settingsPage.appendChild(
+            createLabeledSlider(
+              "20",
+              "300",
+              "settings-page-weather-overlay-speed-slider",
+              "Speed",
+              false
+            )
+          );
+          this.settingsPage.appendChild(
+            createSettingsButtonWithLabel(
+              "settings-page-weather-overlay-dynamic-button",
+              "Dynamic UI interaction"
             )
           );
         }

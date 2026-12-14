@@ -93,6 +93,8 @@ export async function getTheme(name: ThemeId): Promise<Theme> {
   return theme;
 }
 
+const CACHED_THEME_PROPS_KEY = "smpp-cached-theme-props";
+
 export async function setTheme(themeName: ThemeId) {
   const style = document.documentElement.style;
   currentThemeName = themeName;
@@ -103,6 +105,15 @@ export async function setTheme(themeName: ThemeId) {
   Object.entries(currentTheme.cssProperties).forEach(([key, value]) => {
     style.setProperty(key, value);
   });
+
+  try {
+    localStorage.setItem(
+      CACHED_THEME_PROPS_KEY,
+      JSON.stringify(currentTheme.cssProperties)
+    );
+  } catch {
+    // Ignore storage errors (e.g. opaque origins or quota exceeded)
+  }
 
   await widgetSystemNotifyThemeChange();
   recreateGlobalChat();

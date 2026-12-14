@@ -3753,16 +3753,16 @@ Is it scaring you off?`,
       if (!img) {
         throw new Error("Image is not initialized");
       }
-      const canvas = this._canvas = document.createElement("canvas");
-      const context = canvas.getContext("2d");
+      const canvas2 = this._canvas = document.createElement("canvas");
+      const context = canvas2.getContext("2d");
       if (!context) throw new ReferenceError("Failed to create canvas context");
       this._context = context;
-      canvas.className = "@vibrant/canvas";
-      canvas.style.display = "none";
-      this._width = canvas.width = img.width;
-      this._height = canvas.height = img.height;
+      canvas2.className = "@vibrant/canvas";
+      canvas2.style.display = "none";
+      this._width = canvas2.width = img.width;
+      this._height = canvas2.height = img.height;
       context.drawImage(img, 0, 0);
-      document.body.appendChild(canvas);
+      document.body.appendChild(canvas2);
     }
     load(image) {
       let img;
@@ -5175,9 +5175,820 @@ Is it scaring you off?`,
     };
   }
 
+  // src/main-features/appearance/snow-interaction.ts
+  var COL_WIDTH = 4;
+  var MIN_PILE_HEIGHT = 6;
+  var MAX_MENU_PILE_HEIGHT = 18;
+  var MAX_BOTTOM_PILE_HEIGHT = 22;
+  var PILE_GRAVITY = 1800;
+  var MAX_AMOUNT = 3e3;
+  var SURFACE_SCAN_INTERVAL_MS = 120;
+  var SETTLE_DURATION = 0.12;
+  var UNDER_SURFACE_HIDE_PX = 25;
+  var MENU_SURFACE_SELECTOR = [
+    ".base-window:not(.hidden)",
+    '[role="dialog"]',
+    '[role="menu"]',
+    '[role="listbox"]',
+    "dialog[open]",
+    ".dialog-content",
+    "[dialog-content]",
+    ".splitdetail__content",
+    ".splitdetail-dialog",
+    ".smsc-modal",
+    ".smscDialog",
+    ".modal-dialog",
+    ".modal-content",
+    ".dropdown-menu",
+    ".selectview__new-detail-ui",
+    ".topnav__menu",
+    ".smpp-dmenu",
+    "#dmenu",
+    ".smpp-pomo-popup",
+    // Mail
+    "#folders",
+    ".smsc-column-nav",
+    ".smscBlockContainer_left",
+    ".smscleftnavcontainer",
+    ".messageframe",
+    ".context-menu",
+    // Planner items & columns
+    ".ple",
+    ".js-ple",
+    ".card-block",
+    ".month-card-block",
+    ".plan-tile-wrapper",
+    ".bubble",
+    ".todo-column__row",
+    ".todo-column__container",
+    ".todoColumnContent-vMdwk",
+    // Results page
+    ".wide-toolbar",
+    ".side-panel__panel",
+    ".side-panel__content__title__name",
+    ".feedback",
+    ".evaluation-list-item",
+    ".goals-filter__item",
+    ".goal-evaluations-details__row",
+    ".js-emptystate",
+    ".dropdown-button",
+    ".table-page__header",
+    ".table-page__header > *",
+    ".table-page .row--course:first-child .cell__content",
+    ".table-page .row--course:first-child .cell--evaluation",
+    // Home widgets
+    ".smpp-widget:not(.smpp-widget-preview)"
+  ].join(", ");
+  var canvas = null;
+  var ctx = null;
+  var rafId = null;
+  var mutationObserver = null;
+  var resizeHandler = null;
+  var scrollHandler = null;
+  var visibilityHandler = null;
+  var flakeImg = null;
+  var flakeImgSrc = "";
+  var flakeImgReady = false;
+  var targetAmount = 0;
+  var overlayOpacity = 1;
+  var speedMultiplier = 1;
+  var lastTimestamp = 0;
+  var lastScanTime = 0;
+  var scanQueued = false;
+  var flakes = [];
+  var fallingPiles = [];
+  var surfaces = /* @__PURE__ */ new Map();
+  var elementIds = /* @__PURE__ */ new WeakMap();
+  var nextSurfaceId = 1;
+  function getFlakeImageSrc() {
+    return currentThemeName === "pink" ? getExtensionImage("icons/weather-overlay/blossom.svg") : getExtensionImage("icons/weather-overlay/snowflake.svg");
+  }
+  function ensureFlakeImage() {
+    const src = getFlakeImageSrc();
+    if (flakeImg && flakeImgSrc === src) return;
+    flakeImgSrc = src;
+    flakeImgReady = false;
+    const img = new Image();
+    img.onload = () => {
+      flakeImgReady = true;
+    };
+    img.src = src;
+    flakeImg = img;
+  }
+  function getElementId(el) {
+    let id = elementIds.get(el);
+    if (id === void 0) {
+      id = nextSurfaceId++;
+      elementIds.set(el, id);
+    }
+    return id;
+  }
+  function createFlake(spawnAtTop) {
+    const width = window.innerWidth || 1280;
+    const height = window.innerHeight || 720;
+    return {
+      x: Math.random() * width,
+      y: spawnAtTop ? -Math.random() * 40 - 10 : Math.random() * height,
+      vx: 0,
+      vy: 42 + Math.random() * 58,
+      size: 10 + Math.random() * 18,
+      rotation: Math.random() * Math.PI * 2,
+      vr: (Math.random() - 0.5) * 1.4,
+      swayAmp: 10 + Math.random() * 18,
+      swayFreq: 0.7 + Math.random() * 1.1,
+      phase: Math.random() * Math.PI * 2,
+      alpha: 0.75 + Math.random() * 0.25,
+      settlingTimer: 0
+    };
+  }
+  function resizeFloatArray(oldArr, newCols) {
+    if (oldArr.length === newCols) return oldArr;
+    const next = new Float32Array(newCols);
+    const copyLen = Math.min(oldArr.length, newCols);
+    next.set(oldArr.subarray(0, copyLen));
+    return next;
+  }
+  function generateOrganicMaxHeights(cols, isBottom, radiusLeft, radiusRight) {
+    const maxH = isBottom ? MAX_BOTTOM_PILE_HEIGHT : MAX_MENU_PILE_HEIGHT;
+    const result = new Float32Array(cols);
+    if (cols <= 0) return result;
+    const coarseStep = 8;
+    const fineStep = 3;
+    const coarseCount = Math.ceil(cols / coarseStep) + 2;
+    const fineCount = Math.ceil(cols / fineStep) + 2;
+    const coarsePts = new Float32Array(coarseCount);
+    for (let i5 = 0; i5 < coarseCount; i5++) {
+      coarsePts[i5] = MIN_PILE_HEIGHT + Math.random() * (maxH - MIN_PILE_HEIGHT);
+    }
+    const finePts = new Float32Array(fineCount);
+    for (let i5 = 0; i5 < fineCount; i5++) {
+      finePts[i5] = (Math.random() - 0.5) * 4;
+    }
+    const cosInterp = (a5, b3, t5) => {
+      const mu = (1 - Math.cos(t5 * Math.PI)) * 0.5;
+      return a5 * (1 - mu) + b3 * mu;
+    };
+    const leftTaperCols = Math.max(2, Math.ceil(radiusLeft / COL_WIDTH));
+    const rightTaperCols = Math.max(2, Math.ceil(radiusRight / COL_WIDTH));
+    for (let i5 = 0; i5 < cols; i5++) {
+      const cIdx = Math.floor(i5 / coarseStep);
+      const cT = i5 % coarseStep / coarseStep;
+      const coarseVal = cosInterp(
+        coarsePts[cIdx] ?? MIN_PILE_HEIGHT,
+        coarsePts[cIdx + 1] ?? MIN_PILE_HEIGHT,
+        cT
+      );
+      const fIdx = Math.floor(i5 / fineStep);
+      const fT = i5 % fineStep / fineStep;
+      const fineVal = cosInterp(finePts[fIdx] ?? 0, finePts[fIdx + 1] ?? 0, fT);
+      let val = Math.max(MIN_PILE_HEIGHT * 0.7, Math.min(maxH, coarseVal + fineVal));
+      if (!isBottom) {
+        if (i5 < leftTaperCols) {
+          val *= (i5 + 0.5) / (leftTaperCols + 0.5);
+        } else if (i5 >= cols - rightTaperCols) {
+          val *= (cols - i5 - 0.5) / (rightTaperCols + 0.5);
+        }
+      }
+      result[i5] = val;
+    }
+    return result;
+  }
+  function resizeMaxHeights(oldMax, newCols, isBottom, radiusLeft, radiusRight) {
+    if (oldMax.length === newCols) return oldMax;
+    const generated = generateOrganicMaxHeights(
+      newCols,
+      isBottom,
+      radiusLeft,
+      radiusRight
+    );
+    const copyLen = Math.min(oldMax.length, newCols);
+    generated.set(oldMax.subarray(0, copyLen));
+    return generated;
+  }
+  function getSurfaceBaseY(surface, x3) {
+    if (surface.isBottom) return surface.top;
+    const width = surface.right - surface.left;
+    const rL = Math.min(surface.radiusLeft, width * 0.5);
+    const rR = Math.min(surface.radiusRight, width * 0.5);
+    const dxL = x3 - surface.left;
+    if (rL > 0.5 && dxL < rL) {
+      const clamped = Math.max(0, dxL);
+      const delta = rL - clamped;
+      return surface.top + rL - Math.sqrt(Math.max(0, rL * rL - delta * delta));
+    }
+    const dxR = surface.right - x3;
+    if (rR > 0.5 && dxR < rR) {
+      const clamped = Math.max(0, dxR);
+      const delta = rR - clamped;
+      return surface.top + rR - Math.sqrt(Math.max(0, rR * rR - delta * delta));
+    }
+    return surface.top;
+  }
+  function releaseSurfaceSnow(surface) {
+    const len = surface.heights.length;
+    let hasSnow = false;
+    for (let i5 = 0; i5 < len; i5++) {
+      if ((surface.heights[i5] ?? 0) > 0.3) {
+        hasSnow = true;
+        break;
+      }
+    }
+    if (!hasSnow) return;
+    const y3 = new Float32Array(len);
+    const vy = new Float32Array(len);
+    const active = new Uint8Array(len);
+    const baseVy = 140 * Math.max(1, speedMultiplier);
+    for (let i5 = 0; i5 < len; i5++) {
+      const h4 = surface.heights[i5] ?? 0;
+      const x3 = surface.left + (i5 + 0.5) * COL_WIDTH;
+      y3[i5] = getSurfaceBaseY(surface, x3);
+      vy[i5] = baseVy;
+      active[i5] = h4 > 0.3 ? 1 : 0;
+    }
+    fallingPiles.push({
+      left: surface.left,
+      heights: new Float32Array(surface.heights),
+      y: y3,
+      vy,
+      active
+    });
+  }
+  function getVisibleSurfaceMeta(el, rect) {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    if (rect.width < 36 || rect.height < 16) return null;
+    if (rect.top < 12 || rect.top > vh - 12) return null;
+    if (rect.right <= 0 || rect.left >= vw) return null;
+    if (rect.top <= 4 && rect.height >= vh - 8) return null;
+    const style = window.getComputedStyle(el);
+    if (style.display === "none" || style.visibility === "hidden" || parseFloat(style.opacity) <= 0.05) {
+      return null;
+    }
+    const hasBg = style.backgroundColor !== "rgba(0, 0, 0, 0)" && style.backgroundColor !== "transparent" || style.backgroundImage !== "none";
+    const hasBorder = parseFloat(style.borderTopWidth) > 0 && style.borderTopStyle !== "none" && style.borderTopColor !== "rgba(0, 0, 0, 0)";
+    if (!hasBg && !hasBorder) {
+      return null;
+    }
+    const scrollContainer = el.closest(
+      ".timegrid__content-container, .results-evaluations__content, .table-page__container__wrapper"
+    );
+    if (scrollContainer) {
+      const cRect = scrollContainer.getBoundingClientRect();
+      if (rect.top < cRect.top || rect.top > cRect.bottom - 10) {
+        return null;
+      }
+    }
+    const radiusLeft = Math.max(0, parseFloat(style.borderTopLeftRadius) || 0);
+    const radiusRight = Math.max(0, parseFloat(style.borderTopRightRadius) || 0);
+    return { radiusLeft, radiusRight };
+  }
+  function scanSurfaces() {
+    const vw = window.innerWidth;
+    const nextSurfaces = /* @__PURE__ */ new Map();
+    const candidates = Array.from(document.querySelectorAll(MENU_SURFACE_SELECTOR));
+    const accepted = [];
+    for (const el of candidates) {
+      const rect = el.getBoundingClientRect();
+      const meta = getVisibleSurfaceMeta(el, rect);
+      if (!meta) continue;
+      const left = Math.max(0, rect.left);
+      const right = Math.min(vw, rect.right);
+      if (right - left < 30) continue;
+      const isDuplicate = accepted.some((other) => {
+        if (Math.abs(other.top - rect.top) > 8) return false;
+        const overlap = Math.max(
+          0,
+          Math.min(other.right, right) - Math.max(other.left, left)
+        );
+        const minWidth = Math.min(other.right - other.left, right - left);
+        return overlap > minWidth * 0.7;
+      });
+      if (isDuplicate) continue;
+      const id = getElementId(el);
+      accepted.push({
+        id,
+        left,
+        right,
+        top: rect.top,
+        radiusLeft: meta.radiusLeft,
+        radiusRight: meta.radiusRight
+      });
+    }
+    for (const item of accepted) {
+      const cols = Math.max(1, Math.ceil((item.right - item.left) / COL_WIDTH));
+      const prev = surfaces.get(item.id);
+      if (prev) {
+        if (item.top - prev.top > 10) {
+          releaseSurfaceSnow(prev);
+          nextSurfaces.set(item.id, {
+            id: item.id,
+            left: item.left,
+            right: item.right,
+            top: item.top,
+            radiusLeft: item.radiusLeft,
+            radiusRight: item.radiusRight,
+            heights: new Float32Array(cols),
+            targetHeights: new Float32Array(cols),
+            maxHeights: generateOrganicMaxHeights(
+              cols,
+              false,
+              item.radiusLeft,
+              item.radiusRight
+            ),
+            isBottom: false
+          });
+        } else {
+          nextSurfaces.set(item.id, {
+            id: item.id,
+            left: item.left,
+            right: item.right,
+            top: item.top,
+            radiusLeft: item.radiusLeft,
+            radiusRight: item.radiusRight,
+            heights: resizeFloatArray(prev.heights, cols),
+            targetHeights: resizeFloatArray(prev.targetHeights, cols),
+            maxHeights: resizeMaxHeights(
+              prev.maxHeights,
+              cols,
+              false,
+              item.radiusLeft,
+              item.radiusRight
+            ),
+            isBottom: false
+          });
+        }
+      } else {
+        nextSurfaces.set(item.id, {
+          id: item.id,
+          left: item.left,
+          right: item.right,
+          top: item.top,
+          radiusLeft: item.radiusLeft,
+          radiusRight: item.radiusRight,
+          heights: new Float32Array(cols),
+          targetHeights: new Float32Array(cols),
+          maxHeights: generateOrganicMaxHeights(
+            cols,
+            false,
+            item.radiusLeft,
+            item.radiusRight
+          ),
+          isBottom: false
+        });
+      }
+    }
+    for (const [id, prev] of surfaces.entries()) {
+      if (!nextSurfaces.has(id)) {
+        releaseSurfaceSnow(prev);
+      }
+    }
+    surfaces = nextSurfaces;
+  }
+  function scheduleScan() {
+    if (scanQueued) return;
+    scanQueued = true;
+    requestAnimationFrame(() => {
+      scanQueued = false;
+      if (canvas) {
+        scanSurfaces();
+        lastScanTime = performance.now();
+      }
+    });
+  }
+  function addSnowToSurface(surface, x3, size) {
+    const centerCol = Math.floor((x3 - surface.left) / COL_WIDTH);
+    const jitter = Math.floor(Math.random() * 3) - 1;
+    const col = centerCol + jitter;
+    if (col < 0 || col >= surface.targetHeights.length) return;
+    const amount = 0.35 + size * 0.025;
+    const weights = [
+      [-2, 0.2],
+      [-1, 0.55],
+      [0, 0.85],
+      [1, 0.55],
+      [2, 0.2]
+    ];
+    for (const [offset, weight] of weights) {
+      const idx = col + offset;
+      if (idx < 0 || idx >= surface.targetHeights.length) continue;
+      const maxH = surface.maxHeights[idx] ?? MAX_MENU_PILE_HEIGHT;
+      const cur = surface.targetHeights[idx] ?? 0;
+      if (cur < maxH) {
+        surface.targetHeights[idx] = Math.min(maxH, cur + amount * weight);
+      }
+    }
+  }
+  function smoothAndInterpolatePiles(dt) {
+    const lerpRate = Math.min(1, dt * 6.5);
+    for (const surface of surfaces.values()) {
+      const h4 = surface.heights;
+      const target = surface.targetHeights;
+      const maxH = surface.maxHeights;
+      const len = h4.length;
+      if (len < 3) continue;
+      for (let i5 = 0; i5 < len - 1; i5++) {
+        const a5 = target[i5] ?? 0;
+        const b3 = target[i5 + 1] ?? 0;
+        const maxA = maxH[i5] ?? MAX_MENU_PILE_HEIGHT;
+        const maxB = maxH[i5 + 1] ?? MAX_MENU_PILE_HEIGHT;
+        const diff = a5 - b3;
+        if (diff > 2.4) {
+          const transfer = (diff - 2.4) * 0.25;
+          target[i5] = a5 - transfer;
+          target[i5 + 1] = Math.min(maxB, b3 + transfer);
+        } else if (diff < -2.4) {
+          const transfer = (-diff - 2.4) * 0.25;
+          target[i5] = Math.min(maxA, a5 + transfer);
+          target[i5 + 1] = b3 - transfer;
+        }
+      }
+      for (let i5 = 0; i5 < len; i5++) {
+        const cur = h4[i5] ?? 0;
+        const tgt = target[i5] ?? 0;
+        if (Math.abs(tgt - cur) > 0.01) {
+          h4[i5] = cur + (tgt - cur) * lerpRate;
+        } else {
+          h4[i5] = tgt;
+        }
+      }
+    }
+  }
+  function findLandingSurface(x3, prevY, nextY) {
+    let best = null;
+    let bestLandY = Infinity;
+    for (const surface of surfaces.values()) {
+      if (x3 < surface.left || x3 > surface.right) continue;
+      const col = Math.min(
+        surface.heights.length - 1,
+        Math.max(0, Math.floor((x3 - surface.left) / COL_WIDTH))
+      );
+      const baseY = getSurfaceBaseY(surface, x3);
+      const landY = baseY - (surface.heights[col] ?? 0);
+      if (prevY <= landY + 6 && nextY >= landY && landY < bestLandY) {
+        best = surface;
+        bestLandY = landY;
+      }
+    }
+    return best ? { surface: best, landY: bestLandY } : null;
+  }
+  function isJustUnderSurface(x3, y3) {
+    for (const surface of surfaces.values()) {
+      if (surface.isBottom) continue;
+      if (x3 < surface.left || x3 > surface.right) continue;
+      const baseY = getSurfaceBaseY(surface, x3);
+      if (y3 > baseY - 2 && y3 < baseY + UNDER_SURFACE_HIDE_PX) {
+        return true;
+      }
+    }
+    return false;
+  }
+  function updateFallingPiles(dt, vh) {
+    const remaining = [];
+    const gravity = PILE_GRAVITY * Math.max(1, speedMultiplier);
+    for (const pile of fallingPiles) {
+      let anyActive = false;
+      const len = pile.heights.length;
+      for (let i5 = 0; i5 < len; i5++) {
+        if (pile.active[i5] !== 1) continue;
+        const prevY = pile.y[i5] ?? 0;
+        const nextVy = (pile.vy[i5] ?? 0) + gravity * dt;
+        const nextY = prevY + nextVy * dt;
+        pile.vy[i5] = nextVy;
+        pile.y[i5] = nextY;
+        const x3 = pile.left + (i5 + 0.5) * COL_WIDTH;
+        const landed = findLandingSurface(x3, prevY, nextY);
+        if (landed) {
+          const targetCol = Math.min(
+            landed.surface.targetHeights.length - 1,
+            Math.max(0, Math.floor((x3 - landed.surface.left) / COL_WIDTH))
+          );
+          const maxH = landed.surface.maxHeights[targetCol] ?? MAX_MENU_PILE_HEIGHT;
+          const added = (pile.heights[i5] ?? 0) * 0.85;
+          landed.surface.targetHeights[targetCol] = Math.min(
+            maxH,
+            (landed.surface.targetHeights[targetCol] ?? 0) + added
+          );
+          pile.active[i5] = 0;
+          continue;
+        }
+        if (nextY > vh + 40) {
+          pile.active[i5] = 0;
+          continue;
+        }
+        anyActive = true;
+      }
+      if (anyActive) {
+        remaining.push(pile);
+      }
+    }
+    fallingPiles = remaining;
+  }
+  function drawFallingPiles(context) {
+    const fillAlpha = Math.min(0.9, 0.85 * overlayOpacity);
+    if (fillAlpha <= 0.01) return;
+    context.fillStyle = currentThemeName === "pink" ? `rgba(255, 240, 246, ${fillAlpha})` : `rgba(255, 255, 255, ${fillAlpha})`;
+    for (const pile of fallingPiles) {
+      const len = pile.heights.length;
+      let i5 = 0;
+      while (i5 < len) {
+        if (pile.active[i5] !== 1) {
+          i5++;
+          continue;
+        }
+        const start = i5;
+        while (i5 < len && pile.active[i5] === 1) {
+          i5++;
+        }
+        const end = i5 - 1;
+        if (end - start < 1) continue;
+        context.beginPath();
+        const startX = pile.left + start * COL_WIDTH;
+        const startY = pile.y[start] ?? 0;
+        const startH = pile.heights[start] ?? 0;
+        context.moveTo(startX, startY);
+        context.lineTo(startX, startY - startH);
+        for (let c5 = start; c5 < end; c5++) {
+          const x1 = pile.left + c5 * COL_WIDTH;
+          const y1 = (pile.y[c5] ?? 0) - (pile.heights[c5] ?? 0);
+          const x22 = pile.left + (c5 + 1) * COL_WIDTH;
+          const y22 = (pile.y[c5 + 1] ?? 0) - (pile.heights[c5 + 1] ?? 0);
+          context.quadraticCurveTo(x1, y1, (x1 + x22) * 0.5, (y1 + y22) * 0.5);
+        }
+        const endX = pile.left + (end + 1) * COL_WIDTH;
+        const endY = pile.y[end] ?? 0;
+        const endH = pile.heights[end] ?? 0;
+        context.lineTo(endX, endY - endH);
+        context.lineTo(endX, endY);
+        for (let c5 = end; c5 > start; c5--) {
+          const x1 = pile.left + c5 * COL_WIDTH;
+          const y1 = pile.y[c5] ?? 0;
+          const x22 = pile.left + (c5 - 1) * COL_WIDTH;
+          const y22 = pile.y[c5 - 1] ?? 0;
+          context.quadraticCurveTo(x1, y1, (x1 + x22) * 0.5, (y1 + y22) * 0.5);
+        }
+        context.closePath();
+        context.fill();
+      }
+    }
+  }
+  function syncFlakeCount() {
+    if (flakes.length < targetAmount) {
+      const toAdd = targetAmount - flakes.length;
+      for (let i5 = 0; i5 < toAdd; i5++) {
+        flakes.push(createFlake(false));
+      }
+    } else if (flakes.length > targetAmount) {
+      flakes.length = targetAmount;
+    }
+  }
+  function drawSnowPiles(context) {
+    const fillAlpha = Math.min(0.9, 0.85 * overlayOpacity);
+    if (fillAlpha <= 0.01) return;
+    context.fillStyle = currentThemeName === "pink" ? `rgba(255, 240, 246, ${fillAlpha})` : `rgba(255, 255, 255, ${fillAlpha})`;
+    for (const surface of surfaces.values()) {
+      const h4 = surface.heights;
+      const len = h4.length;
+      if (len < 2) continue;
+      let hasSnow = false;
+      for (let i5 = 0; i5 < len; i5++) {
+        if ((h4[i5] ?? 0) > 0.2) {
+          hasSnow = true;
+          break;
+        }
+      }
+      if (!hasSnow) continue;
+      context.beginPath();
+      const firstX = surface.left;
+      const firstBaseY = getSurfaceBaseY(surface, firstX) + 1;
+      context.moveTo(firstX, firstBaseY);
+      context.lineTo(firstX, firstBaseY - (h4[0] ?? 0));
+      for (let i5 = 0; i5 < len - 1; i5++) {
+        const x1 = surface.left + i5 * COL_WIDTH;
+        const y1 = getSurfaceBaseY(surface, x1) - (h4[i5] ?? 0);
+        const x22 = surface.left + (i5 + 1) * COL_WIDTH;
+        const y22 = getSurfaceBaseY(surface, x22) - (h4[i5 + 1] ?? 0);
+        context.quadraticCurveTo(x1, y1, (x1 + x22) * 0.5, (y1 + y22) * 0.5);
+      }
+      const lastX = surface.right;
+      const lastBaseY = getSurfaceBaseY(surface, lastX) + 1;
+      context.lineTo(lastX, lastBaseY - (h4[len - 1] ?? 0));
+      context.lineTo(lastX, lastBaseY);
+      if (!surface.isBottom && (surface.radiusLeft > 0 || surface.radiusRight > 0)) {
+        for (let i5 = len - 1; i5 > 0; i5--) {
+          const x1 = surface.left + i5 * COL_WIDTH;
+          const y1 = getSurfaceBaseY(surface, x1) + 1;
+          const x22 = surface.left + (i5 - 1) * COL_WIDTH;
+          const y22 = getSurfaceBaseY(surface, x22) + 1;
+          context.quadraticCurveTo(x1, y1, (x1 + x22) * 0.5, (y1 + y22) * 0.5);
+        }
+      }
+      context.closePath();
+      context.fill();
+    }
+  }
+  function tick(now) {
+    if (!canvas || !ctx) return;
+    if (document.hidden) {
+      lastTimestamp = now;
+      rafId = requestAnimationFrame(tick);
+      return;
+    }
+    const dt = lastTimestamp ? Math.min(0.05, (now - lastTimestamp) / 1e3) : 0.016;
+    lastTimestamp = now;
+    if (now - lastScanTime >= SURFACE_SCAN_INTERVAL_MS) {
+      scanSurfaces();
+      lastScanTime = now;
+    }
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const timeSec = now * 1e-3;
+    ctx.clearRect(0, 0, vw, vh);
+    for (let i5 = 0; i5 < flakes.length; i5++) {
+      const flake = flakes[i5];
+      if (!flake) continue;
+      if (flake.settlingTimer > 0) {
+        flake.settlingTimer -= dt;
+        if (flake.settlingTimer <= 0) {
+          flakes[i5] = createFlake(true);
+        }
+        continue;
+      }
+      const prevY = flake.y;
+      const sway = Math.sin(timeSec * flake.swayFreq * speedMultiplier + flake.phase) * flake.swayAmp;
+      flake.x += (flake.vx + sway) * dt;
+      flake.y += flake.vy * speedMultiplier * dt;
+      flake.rotation += flake.vr * speedMultiplier * dt;
+      if (flake.x < -30) flake.x = vw + 20;
+      else if (flake.x > vw + 30) flake.x = -20;
+      const landed = findLandingSurface(
+        flake.x,
+        prevY + flake.size * 0.35,
+        flake.y + flake.size * 0.35
+      );
+      if (landed) {
+        addSnowToSurface(landed.surface, flake.x, flake.size);
+        flake.y = landed.landY - flake.size * 0.25;
+        flake.settlingTimer = SETTLE_DURATION;
+        continue;
+      }
+      if (flake.y > vh + 30) {
+        flakes[i5] = createFlake(true);
+      }
+    }
+    smoothAndInterpolatePiles(dt);
+    updateFallingPiles(dt, vh);
+    drawSnowPiles(ctx);
+    drawFallingPiles(ctx);
+    for (const flake of flakes) {
+      if (flake.settlingTimer <= 0 && isJustUnderSurface(flake.x, flake.y)) {
+        continue;
+      }
+      let settleAlpha = 1;
+      let settleScale = 1;
+      if (flake.settlingTimer > 0) {
+        const t5 = Math.max(0, flake.settlingTimer / SETTLE_DURATION);
+        settleAlpha = t5;
+        settleScale = 0.4 + 0.6 * t5;
+      }
+      const alpha = Math.max(0, Math.min(1, flake.alpha * overlayOpacity * settleAlpha));
+      if (alpha <= 0.01) continue;
+      const drawSize = flake.size * settleScale;
+      ctx.save();
+      const nearSurface = findLandingSurface(
+        flake.x,
+        flake.y - drawSize * 0.5,
+        flake.y + drawSize * 0.5
+      );
+      if (nearSurface) {
+        ctx.beginPath();
+        ctx.rect(0, 0, vw, nearSurface.landY + 1);
+        ctx.clip();
+      }
+      ctx.globalAlpha = alpha;
+      ctx.translate(flake.x, flake.y);
+      ctx.rotate(flake.rotation);
+      if (flakeImg && flakeImgReady) {
+        const half = drawSize * 0.5;
+        ctx.drawImage(flakeImg, -half, -half, drawSize, drawSize);
+      } else {
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(0, 0, drawSize * 0.25, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    rafId = requestAnimationFrame(tick);
+  }
+  function resizeCanvas() {
+    if (!canvas || !ctx) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    canvas.width = Math.floor(vw * dpr);
+    canvas.height = Math.floor(vh * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    scanSurfaces();
+  }
+  function startDynamicSnow(amount, opacity, speed = 1) {
+    targetAmount = Math.max(0, Math.min(MAX_AMOUNT, amount));
+    overlayOpacity = Math.max(0, Math.min(1, opacity));
+    speedMultiplier = Math.max(0.2, Math.min(3, speed));
+    if (targetAmount <= 0) {
+      stopDynamicSnow();
+      return;
+    }
+    ensureFlakeImage();
+    if (canvas) {
+      syncFlakeCount();
+      return;
+    }
+    canvas = document.createElement("canvas");
+    canvas.id = "snowflakes-dynamic";
+    canvas.style.position = "fixed";
+    canvas.style.inset = "0";
+    canvas.style.width = "100vw";
+    canvas.style.height = "100vh";
+    canvas.style.pointerEvents = "none";
+    canvas.style.zIndex = "999999";
+    ctx = canvas.getContext("2d");
+    if (!ctx) {
+      canvas = null;
+      return;
+    }
+    document.documentElement.appendChild(canvas);
+    resizeCanvas();
+    syncFlakeCount();
+    resizeHandler = () => resizeCanvas();
+    window.addEventListener("resize", resizeHandler);
+    scrollHandler = () => scheduleScan();
+    window.addEventListener("scroll", scrollHandler, {
+      capture: true,
+      passive: true
+    });
+    visibilityHandler = () => {
+      if (!document.hidden) {
+        lastTimestamp = performance.now();
+        scheduleScan();
+      }
+    };
+    document.addEventListener("visibilitychange", visibilityHandler);
+    mutationObserver = new MutationObserver(() => {
+      scheduleScan();
+    });
+    if (document.body) {
+      mutationObserver.observe(document.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["class", "style", "hidden", "open"]
+      });
+    }
+    lastTimestamp = performance.now();
+    lastScanTime = lastTimestamp;
+    rafId = requestAnimationFrame(tick);
+  }
+  function stopDynamicSnow() {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    if (mutationObserver) {
+      mutationObserver.disconnect();
+      mutationObserver = null;
+    }
+    if (resizeHandler) {
+      window.removeEventListener("resize", resizeHandler);
+      resizeHandler = null;
+    }
+    if (scrollHandler) {
+      window.removeEventListener("scroll", scrollHandler, true);
+      scrollHandler = null;
+    }
+    if (visibilityHandler) {
+      document.removeEventListener("visibilitychange", visibilityHandler);
+      visibilityHandler = null;
+    }
+    if (canvas) {
+      canvas.remove();
+      canvas = null;
+    }
+    ctx = null;
+    flakes = [];
+    fallingPiles = [];
+    surfaces.clear();
+    scanQueued = false;
+  }
+
   // src/main-features/appearance/weather-effects.ts
-  function setSnowLevel(amount, opacity) {
+  function setSnowLevel(amount, opacity, dynamicInteraction = false, speed = 1) {
     document.getElementById("snowflakes")?.remove();
+    if (dynamicInteraction) {
+      startDynamicSnow(amount, opacity, speed);
+      return;
+    }
+    stopDynamicSnow();
+    const safeSpeed = Math.max(0.2, Math.min(3, speed));
     amount = amount > 3e3 ? 3e3 : amount;
     const snowDiv = document.createElement("div");
     snowDiv.id = "snowflakes";
@@ -5186,7 +5997,7 @@ Is it scaring you off?`,
       flake.classList.add("snowflake");
       flake.src = currentThemeName == "pink" ? getExtensionImage("icons/weather-overlay/blossom.svg") : getExtensionImage("icons/weather-overlay/snowflake.svg");
       flake.style.left = `${Math.floor(Math.random() * 100)}%`;
-      flake.style.animation = `snowflake_fall_${Math.floor(Math.random() * 3)} ${Math.floor(Math.random() * 7) + 10}s ease-in-out infinite`;
+      flake.style.animation = `snowflake_fall_${Math.floor(Math.random() * 3)} ${(Math.floor(Math.random() * 7) + 10) / safeSpeed}s ease-in-out infinite`;
       flake.style.animationDelay = `${Math.floor(Math.random() * 40) - 40}s`;
       flake.style.width = `${Math.floor(Math.random() * 20) + 10}px`;
       flake.style.opacity = String(opacity);
@@ -5194,8 +6005,9 @@ Is it scaring you off?`,
     }
     document.documentElement.appendChild(snowDiv);
   }
-  function setRainLevel(amount, opacity) {
+  function setRainLevel(amount, opacity, speed = 1) {
     document.getElementById("raindrops")?.remove();
+    const safeSpeed = Math.max(0.2, Math.min(3, speed));
     amount = amount > 3e3 ? 3e3 : amount;
     const rainDiv = document.createElement("div");
     rainDiv.id = "raindrops";
@@ -5204,7 +6016,7 @@ Is it scaring you off?`,
       raindrop.classList.add("raindrop");
       raindrop.src = getExtensionImage("icons/weather-overlay/raindrop.svg");
       raindrop.style.left = `${Math.random() * 100}%`;
-      raindrop.style.animation = `raindrop_fall ${Math.random() * 2 + 2}s linear infinite`;
+      raindrop.style.animation = `raindrop_fall ${(Math.random() * 2 + 2) / safeSpeed}s linear infinite`;
       raindrop.style.animationDelay = `${Math.random() * 5 - 5}s`;
       raindrop.style.width = `${Math.random() * 7.5 + 7.5}px`;
       raindrop.style.opacity = String(opacity);
@@ -5212,7 +6024,7 @@ Is it scaring you off?`,
     }
     document.documentElement.appendChild(rainDiv);
   }
-  async function setOverlayBasedOnConditions(amount, opacity) {
+  async function setOverlayBasedOnConditions(amount, opacity, dynamicInteraction = false, speed = 1) {
     async function getWeatherDescription(widget) {
       const weatherData = await getWidgetSetting(
         widget + ".cache.weatherData"
@@ -5228,32 +6040,44 @@ Is it scaring you off?`,
       weatherWidgets.map((widget) => getWeatherDescription(widget.name))
     )).filter((description) => description != null);
     if (weathers.includes("Rain") || weathers.includes("Drizzle")) {
-      setRainLevel(amount, opacity);
+      setRainLevel(amount, opacity, speed);
     }
     if (weathers.includes("Snow")) {
-      setSnowLevel(amount, opacity);
+      setSnowLevel(amount, opacity, dynamicInteraction, speed);
+    } else {
+      stopDynamicSnow();
     }
   }
   function applyWeatherEffects(weatherOverlay) {
     const rainDiv = document.getElementById("raindrops");
     const snowDiv = document.getElementById("snowflakes");
     const type = weatherOverlay.type;
+    const dynamicInteraction = Boolean(weatherOverlay.dynamicInteraction);
+    const speed = weatherOverlay.speed ?? 1;
     switch (type) {
       case "snow":
         if (rainDiv) rainDiv.remove();
-        setSnowLevel(weatherOverlay.amount, weatherOverlay.opacity);
+        setSnowLevel(
+          weatherOverlay.amount,
+          weatherOverlay.opacity,
+          dynamicInteraction,
+          speed
+        );
         break;
       case "realtime":
         if (rainDiv) rainDiv.remove();
         if (snowDiv) snowDiv.remove();
         setOverlayBasedOnConditions(
           weatherOverlay.amount,
-          weatherOverlay.opacity
+          weatherOverlay.opacity,
+          dynamicInteraction,
+          speed
         );
         break;
       case "rain":
         if (snowDiv) snowDiv.remove();
-        setRainLevel(weatherOverlay.amount, weatherOverlay.opacity);
+        stopDynamicSnow();
+        setRainLevel(weatherOverlay.amount, weatherOverlay.opacity, speed);
         break;
       default: {
         const unknownType = type;
@@ -6006,6 +6830,22 @@ Is it scaring you off?`,
                 settings.appearance.weatherOverlay.opacity * 100
               );
             }
+            const weatherSpeedSlider = document.getElementById(
+              "settings-page-weather-overlay-speed-slider"
+            );
+            if (weatherSpeedSlider) {
+              weatherSpeedSlider.value = String(
+                (settings.appearance.weatherOverlay.speed ?? 1) * 100
+              );
+            }
+            const weatherDynamicButton = document.getElementById(
+              "settings-page-weather-overlay-dynamic-button"
+            );
+            if (weatherDynamicButton) {
+              weatherDynamicButton.checked = Boolean(
+                settings.appearance.weatherOverlay.dynamicInteraction
+              );
+            }
           }
           const defaultIconButton = document.getElementById(
             "settings-page-default-icon-button"
@@ -6245,6 +7085,10 @@ Is it scaring you off?`,
               "settings-page-weather-overlay-slider"
             );
             settings.appearance.weatherOverlay.opacity = getSliderValue("settings-page-weather-overlay-opacity-slider") / 100;
+            settings.appearance.weatherOverlay.speed = getSliderValue("settings-page-weather-overlay-speed-slider") / 100;
+            settings.appearance.weatherOverlay.dynamicInteraction = getCheckboxValue(
+              "settings-page-weather-overlay-dynamic-button"
+            );
           }
           const smppIconChecked = getCheckboxValue(
             "settings-page-smpp-icon-button"
@@ -6803,6 +7647,21 @@ Is it scaring you off?`,
                 "settings-page-weather-overlay-opacity-slider",
                 "Opacity",
                 false
+              )
+            );
+            this.settingsPage.appendChild(
+              createLabeledSlider(
+                "20",
+                "300",
+                "settings-page-weather-overlay-speed-slider",
+                "Speed",
+                false
+              )
+            );
+            this.settingsPage.appendChild(
+              createSettingsButtonWithLabel(
+                "settings-page-weather-overlay-dynamic-button",
+                "Dynamic UI interaction"
               )
             );
           }
@@ -8042,6 +8901,7 @@ Is it scaring you off?`,
     });
     return theme;
   }
+  var CACHED_THEME_PROPS_KEY = "smpp-cached-theme-props";
   async function setTheme(themeName) {
     const style = document.documentElement.style;
     currentThemeName = themeName;
@@ -8052,6 +8912,13 @@ Is it scaring you off?`,
     Object.entries(currentTheme.cssProperties).forEach(([key, value]) => {
       style.setProperty(key, value);
     });
+    try {
+      localStorage.setItem(
+        CACHED_THEME_PROPS_KEY,
+        JSON.stringify(currentTheme.cssProperties)
+      );
+    } catch {
+    }
     await widgetSystemNotifyThemeChange();
     recreateGlobalChat();
   }
@@ -11322,18 +12189,18 @@ Your version: <b>${data.plantVersion}</b> is not the newest available version`;
       return go;
     }
   };
-  function drawRoundedRect(ctx, x3, y3, width, height, radius) {
-    ctx.beginPath();
-    ctx.moveTo(x3 + radius, y3);
-    ctx.lineTo(x3 + width - radius, y3);
-    ctx.quadraticCurveTo(x3 + width, y3, x3 + width, y3 + radius);
-    ctx.lineTo(x3 + width, y3 + height - radius);
-    ctx.quadraticCurveTo(x3 + width, y3 + height, x3 + width - radius, y3 + height);
-    ctx.lineTo(x3 + radius, y3 + height);
-    ctx.quadraticCurveTo(x3, y3 + height, x3, y3 + height - radius);
-    ctx.lineTo(x3, y3 + radius);
-    ctx.quadraticCurveTo(x3, y3, x3 + radius, y3);
-    ctx.closePath();
+  function drawRoundedRect(ctx2, x3, y3, width, height, radius) {
+    ctx2.beginPath();
+    ctx2.moveTo(x3 + radius, y3);
+    ctx2.lineTo(x3 + width - radius, y3);
+    ctx2.quadraticCurveTo(x3 + width, y3, x3 + width, y3 + radius);
+    ctx2.lineTo(x3 + width, y3 + height - radius);
+    ctx2.quadraticCurveTo(x3 + width, y3 + height, x3 + width - radius, y3 + height);
+    ctx2.lineTo(x3 + radius, y3 + height);
+    ctx2.quadraticCurveTo(x3, y3 + height, x3, y3 + height - radius);
+    ctx2.lineTo(x3, y3 + radius);
+    ctx2.quadraticCurveTo(x3, y3, x3 + radius, y3);
+    ctx2.closePath();
   }
   var GameBase = class extends WidgetBase {
     // canvas and menu are created in createContent(), before a game can start
@@ -11653,11 +12520,11 @@ Your version: <b>${data.plantVersion}</b> is not the newest available version`;
         }
       }
     }
-    onGameDraw(ctx, dt) {
+    onGameDraw(ctx2, dt) {
       const w2 = this.canvas.width;
       const h4 = this.canvas.height;
-      ctx.fillStyle = themeColor("--color-base01");
-      ctx.fillRect(0, 0, w2, h4);
+      ctx2.fillStyle = themeColor("--color-base01");
+      ctx2.fillRect(0, 0, w2, h4);
       const speed = PADDLE_SPEED * this.getOpt("speed") * 0.01;
       if (this.leftPressed) this.paddleX -= speed * dt;
       if (this.rightPressed) this.paddleX += speed * dt;
@@ -11694,25 +12561,25 @@ Your version: <b>${data.plantVersion}</b> is not the newest available version`;
           }
         }
       }
-      ctx.fillStyle = themeColor("--color-accent");
+      ctx2.fillStyle = themeColor("--color-accent");
       drawRoundedRect(
-        ctx,
+        ctx2,
         this.paddleX,
         h4 - PADDLE_HEIGHT,
         PADDLE_WIDTH,
         PADDLE_HEIGHT,
         5
       );
-      ctx.fill();
-      ctx.fillStyle = themeColor("--color-text");
-      ctx.beginPath();
-      ctx.arc(ball.x, ball.y, BALL_RADIUS, 0, 2 * Math.PI);
-      ctx.fill();
-      ctx.fillStyle = themeColor("--color-accent");
+      ctx2.fill();
+      ctx2.fillStyle = themeColor("--color-text");
+      ctx2.beginPath();
+      ctx2.arc(ball.x, ball.y, BALL_RADIUS, 0, 2 * Math.PI);
+      ctx2.fill();
+      ctx2.fillStyle = themeColor("--color-accent");
       for (let b3 of this.bricks) {
         if (b3.status === 1) {
-          drawRoundedRect(ctx, b3.x, b3.y, BRICK_WIDTH, BRICK_HEIGHT, 5);
-          ctx.fill();
+          drawRoundedRect(ctx2, b3.x, b3.y, BRICK_WIDTH, BRICK_HEIGHT, 5);
+          ctx2.fill();
         }
       }
     }
@@ -11751,23 +12618,23 @@ Your version: <b>${data.plantVersion}</b> is not the newest available version`;
     get options() {
       return [GameOption.slider("speed", "Speed:", 10, 300, 100)];
     }
-    #drawGround(ctx) {
+    #drawGround(ctx2) {
       let w2 = this.canvas.width;
       let h4 = this.canvas.height;
-      ctx.beginPath();
-      ctx.lineWidth = 1;
-      ctx.moveTo(0, h4 - FLOOR_H);
-      ctx.lineTo(w2, h4 - FLOOR_H);
-      ctx.stroke();
-      ctx.fillStyle = themeColor2("--color-accent");
-      ctx.strokeStyle = themeColor2("--color-base01");
-      ctx.fillRect(0, h4 - FLOOR_H, w2, FLOOR_H);
-      ctx.strokeRect(0, h4 - FLOOR_H, w2, FLOOR_H);
+      ctx2.beginPath();
+      ctx2.lineWidth = 1;
+      ctx2.moveTo(0, h4 - FLOOR_H);
+      ctx2.lineTo(w2, h4 - FLOOR_H);
+      ctx2.stroke();
+      ctx2.fillStyle = themeColor2("--color-accent");
+      ctx2.strokeStyle = themeColor2("--color-base01");
+      ctx2.fillRect(0, h4 - FLOOR_H, w2, FLOOR_H);
+      ctx2.strokeRect(0, h4 - FLOOR_H, w2, FLOOR_H);
       for (let i5 = 0; i5 < w2 / 20 * 2; i5++) {
-        ctx.beginPath();
-        ctx.moveTo(i5 * 20 + this.bgX, h4 - FLOOR_H);
-        ctx.lineTo(i5 * 20 + this.bgX + FLOOR_H, h4);
-        ctx.stroke();
+        ctx2.beginPath();
+        ctx2.moveTo(i5 * 20 + this.bgX, h4 - FLOOR_H);
+        ctx2.lineTo(i5 * 20 + this.bgX + FLOOR_H, h4);
+        ctx2.stroke();
       }
     }
     #calcGap() {
@@ -11776,29 +12643,29 @@ Your version: <b>${data.plantVersion}</b> is not the newest available version`;
         BIRD_RADIUS * 2 + 5
       );
     }
-    #drawPipe(ctx, pipe) {
+    #drawPipe(ctx2, pipe) {
       const gap_size = this.#calcGap();
-      ctx.fillStyle = themeColor2("--color-accent");
-      ctx.lineCap = "round";
-      ctx.beginPath();
-      ctx.roundRect(
+      ctx2.fillStyle = themeColor2("--color-accent");
+      ctx2.lineCap = "round";
+      ctx2.beginPath();
+      ctx2.roundRect(
         pipe.x,
         -PIPE_W,
         PIPE_W,
         pipe.y + PIPE_W - gap_size / 2,
         PIPE_W
       );
-      ctx.fill();
-      ctx.beginPath();
+      ctx2.fill();
+      ctx2.beginPath();
       const botStartY = pipe.y + gap_size * 0.5;
-      ctx.roundRect(
+      ctx2.roundRect(
         pipe.x,
         botStartY,
         PIPE_W,
         this.canvas.height - botStartY + PIPE_W,
         PIPE_W
       );
-      ctx.fill();
+      ctx2.fill();
     }
     #updatePipe(pipe, dt) {
       pipe.x -= this.getOpt("speed") * 0.01 * dt * PIPE_SPEED;
@@ -11830,11 +12697,11 @@ Your version: <b>${data.plantVersion}</b> is not the newest available version`;
       pipe.y = Math.random() * (this.canvas.height - MARGIN * 2) + MARGIN;
       pipe.checked = false;
     }
-    #drawBird(ctx) {
-      ctx.fillStyle = themeColor2("--color-accent");
-      ctx.beginPath();
-      ctx.arc(BIRD_X, this.birdY, BIRD_RADIUS, 0, 2 * Math.PI);
-      ctx.fill();
+    #drawBird(ctx2) {
+      ctx2.fillStyle = themeColor2("--color-accent");
+      ctx2.beginPath();
+      ctx2.arc(BIRD_X, this.birdY, BIRD_RADIUS, 0, 2 * Math.PI);
+      ctx2.fill();
     }
     async onGameStart() {
       this.bgX = 0;
@@ -11844,9 +12711,9 @@ Your version: <b>${data.plantVersion}</b> is not the newest available version`;
       this.pipe = { x: 0, y: 0, checked: false };
       this.#resetPipe(this.pipe);
     }
-    onGameDraw(ctx, dt) {
-      ctx.fillStyle = themeColor2("--color-base01");
-      ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    onGameDraw(ctx2, dt) {
+      ctx2.fillStyle = themeColor2("--color-base01");
+      ctx2.fillRect(0, 0, this.canvas.width, this.canvas.height);
       this.birdY += this.birdVel * dt;
       this.birdVel = Math.min(
         this.birdVel + GRAVITY * this.getOpt("speed") * 0.01 * dt,
@@ -11862,9 +12729,9 @@ Your version: <b>${data.plantVersion}</b> is not the newest available version`;
       }
       this.bgX = (this.bgX - this.getOpt("speed") * 0.01 * PIPE_SPEED * dt) % this.canvas.width;
       this.#updatePipe(this.pipe, dt);
-      this.#drawBird(ctx);
-      this.#drawPipe(ctx, this.pipe);
-      this.#drawGround(ctx);
+      this.#drawBird(ctx2);
+      this.#drawPipe(ctx2, this.pipe);
+      this.#drawGround(ctx2);
     }
     async onMouse(_e) {
       this.jump = true;
@@ -11983,62 +12850,62 @@ Your version: <b>${data.plantVersion}</b> is not the newest available version`;
       const bgctx = this.#backgroundCanvas.getContext("2d", { alpha: false });
       if (bgctx) this.#drawBg(bgctx);
     }
-    #drawDot(ctx, dot) {
-      ctx.beginPath();
+    #drawDot(ctx2, dot) {
+      ctx2.beginPath();
       const celRad = this.#calcCelRad();
-      ctx.arc(
+      ctx2.arc(
         Math.floor(celRad + dot.x * celRad * 2),
         Math.floor(celRad + dot.y * celRad * 2),
         celRad * 0.9,
         0,
         Math.PI * 2
       );
-      ctx.fill();
+      ctx2.fill();
     }
     #getCellCount() {
       return Math.round(CELL_COUNT * Math.sqrt(this.getOpt("size") * 0.01));
     }
-    #drawBg(ctx) {
+    #drawBg(ctx2) {
       const cellCount = this.#getCellCount();
       const celRad = this.#calcCelRad();
-      ctx.fillStyle = themeColor3("--color-base01");
-      ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+      ctx2.fillStyle = themeColor3("--color-base01");
+      ctx2.fillRect(0, 0, this.canvas.width, this.canvas.height);
       if (this.settings.enableGrid) {
         for (let y3 = 0; y3 < cellCount; y3++) {
           for (let x3 = 0; x3 < cellCount; x3++) {
             if ((x3 + y3) % 2 == 0) {
-              ctx.fillStyle = `${themeColor3("--color-base03")}50`;
+              ctx2.fillStyle = `${themeColor3("--color-base03")}50`;
             } else {
-              ctx.fillStyle = `${themeColor3("--color-base02")}50`;
+              ctx2.fillStyle = `${themeColor3("--color-base02")}50`;
             }
-            ctx.beginPath();
-            ctx.arc(
+            ctx2.beginPath();
+            ctx2.arc(
               celRad + x3 * celRad * 2,
               celRad + y3 * celRad * 2,
               celRad * 0.7,
               0,
               Math.PI * 2
             );
-            ctx.fill();
+            ctx2.fill();
           }
         }
       }
     }
-    onGameDraw(ctx, dt) {
+    onGameDraw(ctx2, dt) {
       this.#counter += dt;
       if (this.#counter * this.getOpt("speed") * 0.02 >= FRAME_TIME) {
         this.#tick();
         this.#counter = 0;
       }
       if (this.#backgroundCanvas) {
-        ctx.drawImage(this.#backgroundCanvas, 0, 0);
+        ctx2.drawImage(this.#backgroundCanvas, 0, 0);
       }
-      ctx.fillStyle = themeColor3("--color-text");
+      ctx2.fillStyle = themeColor3("--color-text");
       for (let part of this.#snake) {
-        this.#drawDot(ctx, part);
+        this.#drawDot(ctx2, part);
       }
-      ctx.fillStyle = themeColor3("--color-accent");
-      this.#drawDot(ctx, this.#food);
+      ctx2.fillStyle = themeColor3("--color-accent");
+      this.#drawDot(ctx2, this.#food);
     }
     async onKeyDown(e5) {
       switch (e5.key) {
@@ -12104,14 +12971,14 @@ Your version: <b>${data.plantVersion}</b> is not the newest available version`;
       this.leftUp = false;
       this.leftDown = false;
     }
-    onGameDraw(ctx, dt) {
+    onGameDraw(ctx2, dt) {
       const w2 = this.canvas.width;
       const h4 = this.canvas.height;
       const colorBase = themeColor4("--color-base01");
       const colorText = themeColor4("--color-text");
       const colorAccent = themeColor4("--color-accent");
-      ctx.fillStyle = colorBase;
-      ctx.fillRect(0, 0, w2, h4);
+      ctx2.fillStyle = colorBase;
+      ctx2.fillRect(0, 0, w2, h4);
       const speed = PONG_PADDLE_SPEED * this.getOpt("speed") * 0.01;
       const paddleDelta = speed * dt;
       if (this.leftUp) this.leftY -= paddleDelta;
@@ -12156,36 +13023,36 @@ Your version: <b>${data.plantVersion}</b> is not the newest available version`;
       if (b3.x > w2 + PONG_BALL_RADIUS) {
         this.onGameStart();
       }
-      ctx.fillStyle = colorText;
-      ctx.beginPath();
-      ctx.arc(b3.x, b3.y, PONG_BALL_RADIUS, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = colorAccent;
+      ctx2.fillStyle = colorText;
+      ctx2.beginPath();
+      ctx2.arc(b3.x, b3.y, PONG_BALL_RADIUS, 0, Math.PI * 2);
+      ctx2.fill();
+      ctx2.fillStyle = colorAccent;
       drawRoundedRect(
-        ctx,
+        ctx2,
         0,
         this.leftY,
         PONG_PADDLE_WIDTH,
         PONG_PADDLE_HEIGHT,
         3
       );
-      ctx.fill();
+      ctx2.fill();
       drawRoundedRect(
-        ctx,
+        ctx2,
         w2 - PONG_PADDLE_WIDTH,
         this.rightY,
         PONG_PADDLE_WIDTH,
         PONG_PADDLE_HEIGHT,
         3
       );
-      ctx.fill();
-      ctx.strokeStyle = colorText;
-      ctx.setLineDash([4, 5]);
-      ctx.beginPath();
-      ctx.moveTo(w2 / 2, 0);
-      ctx.lineTo(w2 / 2, h4);
-      ctx.stroke();
-      ctx.setLineDash([]);
+      ctx2.fill();
+      ctx2.strokeStyle = colorText;
+      ctx2.setLineDash([4, 5]);
+      ctx2.beginPath();
+      ctx2.moveTo(w2 / 2, 0);
+      ctx2.lineTo(w2 / 2, h4);
+      ctx2.stroke();
+      ctx2.setLineDash([]);
     }
     async onKeyDown(e5) {
       if (e5.code === "ArrowUp") this.leftUp = true;
@@ -12504,46 +13371,46 @@ Your version: <b>${data.plantVersion}</b> is not the newest available version`;
       this.#stopMoveDown();
       this.#spawnPiece();
     }
-    onGameDraw(ctx, dt) {
+    onGameDraw(ctx2, dt) {
       this.#dropTime += dt;
       if (this.#dropTime >= this.#dropInterval) {
         this.#move(0, 1);
         this.#dropTime = 0;
       }
-      ctx.fillStyle = themeColor5("--color-base01");
-      ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+      ctx2.fillStyle = themeColor5("--color-base01");
+      ctx2.fillRect(0, 0, this.canvas.width, this.canvas.height);
       const offsetX = (this.canvas.width - BOARD_WIDTH * CELL_SIZE) / 2;
-      ctx.strokeStyle = themeColor5("--color-base03");
-      ctx.lineWidth = 1;
+      ctx2.strokeStyle = themeColor5("--color-base03");
+      ctx2.lineWidth = 1;
       for (let x3 = 0; x3 <= BOARD_WIDTH; x3++) {
-        ctx.beginPath();
-        ctx.moveTo(offsetX + x3 * CELL_SIZE, 0);
-        ctx.lineTo(offsetX + x3 * CELL_SIZE, BOARD_HEIGHT * CELL_SIZE);
-        ctx.stroke();
+        ctx2.beginPath();
+        ctx2.moveTo(offsetX + x3 * CELL_SIZE, 0);
+        ctx2.lineTo(offsetX + x3 * CELL_SIZE, BOARD_HEIGHT * CELL_SIZE);
+        ctx2.stroke();
       }
       for (let y3 = 0; y3 <= BOARD_HEIGHT; y3++) {
-        ctx.beginPath();
-        ctx.moveTo(offsetX, y3 * CELL_SIZE);
-        ctx.lineTo(offsetX + BOARD_WIDTH * CELL_SIZE, y3 * CELL_SIZE);
-        ctx.stroke();
+        ctx2.beginPath();
+        ctx2.moveTo(offsetX, y3 * CELL_SIZE);
+        ctx2.lineTo(offsetX + BOARD_WIDTH * CELL_SIZE, y3 * CELL_SIZE);
+        ctx2.stroke();
       }
       const radius = 5;
       for (let y3 = 0; y3 < BOARD_HEIGHT; y3++) {
         for (let x3 = 0; x3 < BOARD_WIDTH; x3++) {
           const cell = this.#board[y3]?.[x3];
           if (cell) {
-            ctx.fillStyle = PIECE_COLORS[cell];
+            ctx2.fillStyle = PIECE_COLORS[cell];
             drawRoundedRect(
-              ctx,
+              ctx2,
               offsetX + x3 * CELL_SIZE,
               y3 * CELL_SIZE,
               CELL_SIZE,
               CELL_SIZE,
               radius
             );
-            ctx.fill();
-            ctx.strokeStyle = themeColor5("--color-base03");
-            ctx.stroke();
+            ctx2.fill();
+            ctx2.strokeStyle = themeColor5("--color-base03");
+            ctx2.stroke();
           }
         }
       }
@@ -12551,16 +13418,16 @@ Your version: <b>${data.plantVersion}</b> is not the newest available version`;
         this.#currentPiece,
         this.#currentRotation
       );
-      ctx.fillStyle = PIECE_COLORS[this.#currentPiece];
+      ctx2.fillStyle = PIECE_COLORS[this.#currentPiece];
       for (let py = 0; py < 4; py++) {
         for (let px = 0; px < 4; px++) {
           if (shape[py]?.[px]) {
             const x3 = offsetX + (this.#pieceX + px) * CELL_SIZE;
             const y3 = (this.#pieceY + py) * CELL_SIZE;
-            drawRoundedRect(ctx, x3, y3, CELL_SIZE, CELL_SIZE, radius);
-            ctx.fill();
-            ctx.strokeStyle = themeColor5("--color-base03");
-            ctx.stroke();
+            drawRoundedRect(ctx2, x3, y3, CELL_SIZE, CELL_SIZE, radius);
+            ctx2.fill();
+            ctx2.strokeStyle = themeColor5("--color-base03");
+            ctx2.stroke();
           }
         }
       }
@@ -12835,7 +13702,7 @@ Your version: <b>${data.plantVersion}</b> is not the newest available version`;
       }
       this.#updateEnemyDelay();
     }
-    onGameDraw(ctx, dt) {
+    onGameDraw(ctx2, dt) {
       const speedScale = this.getOpt("speed") * 0.01;
       if (this.#leftPressed) {
         this.#playerX -= 0.22 * speedScale * dt;
@@ -12865,27 +13732,27 @@ Your version: <b>${data.plantVersion}</b> is not the newest available version`;
         this.#moveEnemiesOneStep();
       }
       this.#checkCollisionsAndState();
-      ctx.fillStyle = themeColor6("--color-base01");
-      ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
-      ctx.fillStyle = `${themeColor6("--color-base03")}44`;
-      ctx.fillRect(0, this.canvas.height - 40, this.canvas.width, 1);
+      ctx2.fillStyle = themeColor6("--color-base01");
+      ctx2.fillRect(0, 0, this.canvas.width, this.canvas.height);
+      ctx2.fillStyle = `${themeColor6("--color-base03")}44`;
+      ctx2.fillRect(0, this.canvas.height - 40, this.canvas.width, 1);
       const playerY = this.canvas.height - PLAYER_MARGIN_BOTTOM - PLAYER_HEIGHT;
-      ctx.fillStyle = themeColor6("--color-text");
-      ctx.beginPath();
-      ctx.roundRect(this.#playerX, playerY, PLAYER_WIDTH, PLAYER_HEIGHT, PLAYER_HEIGHT / 2);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.roundRect(this.#playerX + PLAYER_WIDTH / 2 - 3, playerY - 5, 6, 6, 3);
-      ctx.fill();
-      ctx.fillStyle = themeColor6("--color-accent");
+      ctx2.fillStyle = themeColor6("--color-text");
+      ctx2.beginPath();
+      ctx2.roundRect(this.#playerX, playerY, PLAYER_WIDTH, PLAYER_HEIGHT, PLAYER_HEIGHT / 2);
+      ctx2.fill();
+      ctx2.beginPath();
+      ctx2.roundRect(this.#playerX + PLAYER_WIDTH / 2 - 3, playerY - 5, 6, 6, 3);
+      ctx2.fill();
+      ctx2.fillStyle = themeColor6("--color-accent");
       for (const enemy of this.#aliveEnemies()) {
-        ctx.fillRect(enemy.x, enemy.y, ENEMY_WIDTH, ENEMY_HEIGHT);
-        ctx.fillRect(enemy.x + 3, enemy.y + ENEMY_HEIGHT, 3, 3);
-        ctx.fillRect(enemy.x + ENEMY_WIDTH - 6, enemy.y + ENEMY_HEIGHT, 3, 3);
+        ctx2.fillRect(enemy.x, enemy.y, ENEMY_WIDTH, ENEMY_HEIGHT);
+        ctx2.fillRect(enemy.x + 3, enemy.y + ENEMY_HEIGHT, 3, 3);
+        ctx2.fillRect(enemy.x + ENEMY_WIDTH - 6, enemy.y + ENEMY_HEIGHT, 3, 3);
       }
-      ctx.fillStyle = themeColor6("--color-text");
+      ctx2.fillStyle = themeColor6("--color-text");
       for (const bullet of this.#bullets) {
-        ctx.fillRect(bullet.x, bullet.y, bullet.width, bullet.height);
+        ctx2.fillRect(bullet.x, bullet.y, bullet.width, bullet.height);
       }
     }
     async onKeyDown(e5) {
@@ -12948,19 +13815,19 @@ Your version: <b>${data.plantVersion}</b> is not the newest available version`;
         BASE_SPEED * (this.getOpt("speed") * 0.01) + this.score * SPEEDUP
       );
     }
-    #drawGround(ctx) {
+    #drawGround(ctx2) {
       let w2 = this.canvas.width;
       let h4 = this.canvas.height;
-      ctx.fillStyle = themeColor7("--color-accent");
-      ctx.strokeStyle = themeColor7("--color-base01");
-      ctx.lineWidth = 1;
-      ctx.fillRect(0, h4 - FLOOR_H2, w2, FLOOR_H2);
-      ctx.strokeRect(0, h4 - FLOOR_H2, w2, FLOOR_H2);
+      ctx2.fillStyle = themeColor7("--color-accent");
+      ctx2.strokeStyle = themeColor7("--color-base01");
+      ctx2.lineWidth = 1;
+      ctx2.fillRect(0, h4 - FLOOR_H2, w2, FLOOR_H2);
+      ctx2.strokeRect(0, h4 - FLOOR_H2, w2, FLOOR_H2);
       for (let i5 = 0; i5 < w2 / 30 * 2; i5++) {
-        ctx.beginPath();
-        ctx.moveTo(i5 * 30 + this.bgX, h4 - FLOOR_H2);
-        ctx.lineTo(i5 * 30 + this.bgX + FLOOR_H2, h4);
-        ctx.stroke();
+        ctx2.beginPath();
+        ctx2.moveTo(i5 * 30 + this.bgX, h4 - FLOOR_H2);
+        ctx2.lineTo(i5 * 30 + this.bgX + FLOOR_H2, h4);
+        ctx2.stroke();
       }
     }
     #dinoHitbox() {
@@ -12975,24 +13842,24 @@ Your version: <b>${data.plantVersion}</b> is not the newest available version`;
     #onGround() {
       return this.dinoY >= this.#groundY();
     }
-    #drawDino(ctx) {
+    #drawDino(ctx2) {
       const box = this.#dinoHitbox();
-      ctx.fillStyle = themeColor7("--color-accent");
-      ctx.fillRect(box.x, box.y, box.w, box.h - 6);
-      ctx.fillRect(box.x + box.w - 9, box.y - 6, 12, 9);
-      ctx.fillStyle = themeColor7("--color-base01");
-      ctx.fillRect(box.x + box.w - 2, box.y - 4, 3, 3);
-      ctx.fillStyle = themeColor7("--color-accent");
-      ctx.fillRect(box.x - 6, box.y + 3, 6, 6);
+      ctx2.fillStyle = themeColor7("--color-accent");
+      ctx2.fillRect(box.x, box.y, box.w, box.h - 6);
+      ctx2.fillRect(box.x + box.w - 9, box.y - 6, 12, 9);
+      ctx2.fillStyle = themeColor7("--color-base01");
+      ctx2.fillRect(box.x + box.w - 2, box.y - 4, 3, 3);
+      ctx2.fillStyle = themeColor7("--color-accent");
+      ctx2.fillRect(box.x - 6, box.y + 3, 6, 6);
       if (this.#onGround()) {
         if (this.legUp) {
-          ctx.fillRect(box.x + 3, box.y + box.h - 6, 4, 6);
+          ctx2.fillRect(box.x + 3, box.y + box.h - 6, 4, 6);
         } else {
-          ctx.fillRect(box.x + box.w - 8, box.y + box.h - 6, 4, 6);
+          ctx2.fillRect(box.x + box.w - 8, box.y + box.h - 6, 4, 6);
         }
       } else {
-        ctx.fillRect(box.x + 3, box.y + box.h - 6, 4, 6);
-        ctx.fillRect(box.x + box.w - 8, box.y + box.h - 6, 4, 6);
+        ctx2.fillRect(box.x + 3, box.y + box.h - 6, 4, 6);
+        ctx2.fillRect(box.x + box.w - 8, box.y + box.h - 6, 4, 6);
       }
     }
     #spawnObstacle() {
@@ -13014,22 +13881,22 @@ Your version: <b>${data.plantVersion}</b> is not the newest available version`;
       const speed = this.#gameSpeed();
       this.spawnTimer = (180 + Math.random() * 360) / speed;
     }
-    #drawObstacle(ctx, ob) {
-      ctx.fillStyle = themeColor7("--color-accent");
+    #drawObstacle(ctx2, ob) {
+      ctx2.fillStyle = themeColor7("--color-accent");
       if (ob.type === "cactus") {
         const y3 = this.#groundY() - ob.h;
         for (let x3 = ob.x; x3 < ob.x + ob.w; x3 += CACTUS_W + 3) {
-          ctx.fillRect(x3 + 3, y3, CACTUS_W - 6, ob.h);
-          ctx.fillRect(x3, y3 + 6, 3, 9);
-          ctx.fillRect(x3 + CACTUS_W - 3, y3 + 10, 3, 9);
+          ctx2.fillRect(x3 + 3, y3, CACTUS_W - 6, ob.h);
+          ctx2.fillRect(x3, y3 + 6, 3, 9);
+          ctx2.fillRect(x3 + CACTUS_W - 3, y3 + 10, 3, 9);
         }
       } else {
-        ctx.fillRect(ob.x, ob.y, BIRD_W, 6);
-        ctx.fillRect(ob.x + BIRD_W - 6, ob.y - 3, 9, 4);
+        ctx2.fillRect(ob.x, ob.y, BIRD_W, 6);
+        ctx2.fillRect(ob.x + BIRD_W - 6, ob.y - 3, 9, 4);
         if (ob.flap < 150) {
-          ctx.fillRect(ob.x + 6, ob.y - 8, 6, 8);
+          ctx2.fillRect(ob.x + 6, ob.y - 8, 6, 8);
         } else {
-          ctx.fillRect(ob.x + 6, ob.y + 6, 6, 8);
+          ctx2.fillRect(ob.x + 6, ob.y + 6, 6, 8);
         }
       }
     }
@@ -13054,9 +13921,9 @@ Your version: <b>${data.plantVersion}</b> is not the newest available version`;
       this.legTimer = 0;
       this.legUp = false;
     }
-    onGameDraw(ctx, dt) {
-      ctx.fillStyle = themeColor7("--color-base01");
-      ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    onGameDraw(ctx2, dt) {
+      ctx2.fillStyle = themeColor7("--color-base01");
+      ctx2.fillRect(0, 0, this.canvas.width, this.canvas.height);
       const speed = this.#gameSpeed();
       if (this.jumpQueued && this.#onGround()) {
         this.dinoVel = JUMP_VEL;
@@ -13094,13 +13961,13 @@ Your version: <b>${data.plantVersion}</b> is not the newest available version`;
         this.scoreAcc -= Math.floor(this.scoreAcc);
       }
       this.bgX = (this.bgX - speed * dt) % this.canvas.width;
-      this.#drawObstacles(ctx);
-      this.#drawDino(ctx);
-      this.#drawGround(ctx);
+      this.#drawObstacles(ctx2);
+      this.#drawDino(ctx2);
+      this.#drawGround(ctx2);
     }
-    #drawObstacles(ctx) {
+    #drawObstacles(ctx2) {
       for (let ob of this.obstacles) {
-        this.#drawObstacle(ctx, ob);
+        this.#drawObstacle(ctx2, ob);
       }
     }
     async onMouse(_e) {

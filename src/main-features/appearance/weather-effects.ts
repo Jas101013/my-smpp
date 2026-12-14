@@ -2,6 +2,7 @@ import { getExtensionImage } from "../../common/utils.js";
 import { getWidgetSetting } from "../../widgets/widgets.js";
 import { widgets } from "../../widgets/widgets.js";
 import { currentThemeName } from "./themes.js";
+import { startDynamicSnow, stopDynamicSnow } from "./snow-interaction.js";
 import type { Settings } from "../settings/main-settings.js";
 
 export type WeatherOverlay = Settings["appearance"]["weatherOverlay"];
@@ -23,8 +24,20 @@ type WeatherApiResponse = {
   weather: { main: WeatherCondition; description: string }[];
 };
 
-function setSnowLevel(amount: number, opacity: number): void {
+function setSnowLevel(
+  amount: number,
+  opacity: number,
+  dynamicInteraction = false,
+  speed = 1
+): void {
   document.getElementById("snowflakes")?.remove();
+  if (dynamicInteraction) {
+    startDynamicSnow(amount, opacity, speed);
+    return;
+  }
+  stopDynamicSnow();
+
+  const safeSpeed = Math.max(0.2, Math.min(3, speed));
   amount = amount > 3000 ? 3000 : amount;
   const snowDiv: HTMLDivElement = document.createElement("div");
   snowDiv.id = "snowflakes";
@@ -39,7 +52,7 @@ function setSnowLevel(amount: number, opacity: number): void {
 
     flake.style.left = `${Math.floor(Math.random() * 100)}%`;
     flake.style.animation = `snowflake_fall_${Math.floor(Math.random() * 3)} ${
-      Math.floor(Math.random() * 7) + 10
+      (Math.floor(Math.random() * 7) + 10) / safeSpeed
     }s ease-in-out infinite`;
     flake.style.animationDelay = `${Math.floor(Math.random() * 40) - 40}s`;
     flake.style.width = `${Math.floor(Math.random() * 20) + 10}px`;
@@ -49,8 +62,9 @@ function setSnowLevel(amount: number, opacity: number): void {
   document.documentElement.appendChild(snowDiv);
 }
 
-function setRainLevel(amount: number, opacity: number): void {
+function setRainLevel(amount: number, opacity: number, speed = 1): void {
   document.getElementById("raindrops")?.remove();
+  const safeSpeed = Math.max(0.2, Math.min(3, speed));
   amount = amount > 3000 ? 3000 : amount;
   const rainDiv: HTMLDivElement = document.createElement("div");
   rainDiv.id = "raindrops";
@@ -61,7 +75,7 @@ function setRainLevel(amount: number, opacity: number): void {
     raindrop.src = getExtensionImage("icons/weather-overlay/raindrop.svg");
     raindrop.style.left = `${Math.random() * 100}%`;
     raindrop.style.animation = `raindrop_fall ${
-      Math.random() * 2 + 2
+      (Math.random() * 2 + 2) / safeSpeed
     }s linear infinite`;
     raindrop.style.animationDelay = `${Math.random() * 5 - 5}s`;
     raindrop.style.width = `${Math.random() * 7.5 + 7.5}px`;
@@ -73,7 +87,9 @@ function setRainLevel(amount: number, opacity: number): void {
 
 async function setOverlayBasedOnConditions(
   amount: number,
-  opacity: number
+  opacity: number,
+  dynamicInteraction = false,
+  speed = 1
 ): Promise<void> {
   async function getWeatherDescription(
     widget: string
@@ -99,10 +115,12 @@ async function setOverlayBasedOnConditions(
   ).filter((description): description is WeatherCondition => description != null);
 
   if (weathers.includes("Rain") || weathers.includes("Drizzle")) {
-    setRainLevel(amount, opacity);
+    setRainLevel(amount, opacity, speed);
   }
   if (weathers.includes("Snow")) {
-    setSnowLevel(amount, opacity);
+    setSnowLevel(amount, opacity, dynamicInteraction, speed);
+  } else {
+    stopDynamicSnow();
   }
 }
 
@@ -110,22 +128,32 @@ export function applyWeatherEffects(weatherOverlay: WeatherOverlay): void {
   const rainDiv = document.getElementById("raindrops");
   const snowDiv = document.getElementById("snowflakes");
   const type: WeatherOverlayType = weatherOverlay.type;
+  const dynamicInteraction = Boolean(weatherOverlay.dynamicInteraction);
+  const speed = weatherOverlay.speed ?? 1;
   switch (type) {
     case "snow":
       if (rainDiv) rainDiv.remove();
-      setSnowLevel(weatherOverlay.amount, weatherOverlay.opacity);
+      setSnowLevel(
+        weatherOverlay.amount,
+        weatherOverlay.opacity,
+        dynamicInteraction,
+        speed
+      );
       break;
     case "realtime":
       if (rainDiv) rainDiv.remove();
       if (snowDiv) snowDiv.remove();
       setOverlayBasedOnConditions(
         weatherOverlay.amount,
-        weatherOverlay.opacity
+        weatherOverlay.opacity,
+        dynamicInteraction,
+        speed
       );
       break;
     case "rain":
       if (snowDiv) snowDiv.remove();
-      setRainLevel(weatherOverlay.amount, weatherOverlay.opacity);
+      stopDynamicSnow();
+      setRainLevel(weatherOverlay.amount, weatherOverlay.opacity, speed);
       break;
     default: {
       const unknownType: never = type;

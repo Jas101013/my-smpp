@@ -35,7 +35,7 @@ html {
 }
 
 html {
-  background-color: var(--color-base00) !important;
+  background: var(--color-background, var(--color-base00)) !important;
 }
 
 body,
@@ -1850,7 +1850,7 @@ smsc-toolbar.hlp-push-left--milli.hlp-revoke-pad-right {
   height: 100% !important;
   left: 0 !important;
   top: 0 !important;
-  z-index: 1000 !important;
+  z-index: 1000000 !important;
   justify-content: center;
   display: none;
   align-items: center;
@@ -1862,7 +1862,7 @@ smsc-toolbar.hlp-push-left--milli.hlp-revoke-pad-right {
   left: 0 !important;
   top: 0 !important;
   border-radius: 2px !important;
-  z-index: 1000 !important;
+  z-index: 1000000 !important;
 }
 
 .base-window.fullscreen-window .contract-icon {

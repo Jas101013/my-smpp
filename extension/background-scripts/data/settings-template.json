@@ -19,7 +19,9 @@
     "weatherOverlay": {
       "type": ["realtime", "rain", "snow"],
       "amount": "number",
-      "opacity": "number"
+      "opacity": "number",
+      "speed": "number",
+      "dynamicInteraction": "boolean"
     },
     "tabLogo": ["sm", "smpp"],
     "news": "boolean"

@@ -17,6 +17,11 @@
   align-items: center;
 }
 
+nav.topnav,
+.smsc-topnav {
+  z-index: 1000000 !important;
+}
+
 nav.topnav {
   border-bottom: none !important;
   min-height: fit-content !important;
@@ -36,6 +41,7 @@ body.smpp-topbar-transparent .smsc-topnav {
 
 .smsc-topnav .topnav__menu {
   overflow: hidden !important;
+  z-index: 1000000 !important;
 }
 
 .smsc-topnav .topnav__menu__title {
@@ -186,6 +192,7 @@ input::placeholder {
 .topnav__menu-wrapper {
   padding: 0 !important;
   border-radius: 2rem !important;
+  z-index: 1000000 !important;
 }
 
 .bubble {

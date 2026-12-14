@@ -3032,7 +3032,8 @@ label.settings-page-image-button-wrapper:has(input:checked) {
   border-radius: 1000px;
 }
 .settings-page-slider-container:has(#settings-page-weather-overlay-slider),
-.settings-page-slider-container:has(#settings-page-weather-overlay-opacity-slider) {
+.settings-page-slider-container:has(#settings-page-weather-overlay-opacity-slider),
+.settings-page-slider-container:has(#settings-page-weather-overlay-speed-slider) {
   width: 20rem;
   gap: 1rem;
 }
@@ -4979,7 +4980,7 @@ html {
   --surface-blur: blur(30px);
 }
 html {
-  background-color: var(--color-base00) !important;
+  background: var(--color-background, var(--color-base00)) !important;
 }
 body,
 button,
@@ -6468,7 +6469,7 @@ smsc-toolbar.hlp-push-left--milli.hlp-revoke-pad-right {
   height: 100% !important;
   left: 0 !important;
   top: 0 !important;
-  z-index: 1000 !important;
+  z-index: 1000000 !important;
   justify-content: center;
   display: none;
   align-items: center;
@@ -6479,7 +6480,7 @@ smsc-toolbar.hlp-push-left--milli.hlp-revoke-pad-right {
   left: 0 !important;
   top: 0 !important;
   border-radius: 2px !important;
-  z-index: 1000 !important;
+  z-index: 1000000 !important;
 }
 .base-window.fullscreen-window .contract-icon {
   display: block;
@@ -8468,6 +8469,10 @@ button.split-button__dropdown.js-split-button-dropdown.btn.btn--dropdown.js-btn.
   justify-content: center;
   align-items: center;
 }
+nav.topnav,
+.smsc-topnav {
+  z-index: 1000000 !important;
+}
 nav.topnav {
   border-bottom: none !important;
   min-height: fit-content !important;
@@ -8485,6 +8490,7 @@ body.smpp-topbar-transparent .smsc-topnav {
 }
 .smsc-topnav .topnav__menu {
   overflow: hidden !important;
+  z-index: 1000000 !important;
 }
 .smsc-topnav .topnav__menu__title {
   color: var(--color-text) !important;
@@ -8618,6 +8624,7 @@ input::placeholder {
 .topnav__menu-wrapper {
   padding: 0 !important;
   border-radius: 2rem !important;
+  z-index: 1000000 !important;
 }
 .bubble {
   overflow-y: auto !important;
@@ -9010,6 +9017,14 @@ its.header__day,
 }
 .msg--bubble--green {
   background-color: var(--color-green) !important;
+}
+.splitdetail-dialog,
+.smscDialog,
+.smsc-modal,
+.bubble.timegrid-plan-bubble,
+.side-panel,
+dialog[open] {
+  z-index: 1000000 !important;
 }
 .splitdetail__content {
   background-color: var(--color-base01) !important;
@@ -10469,7 +10484,15 @@ kbd.hint-BhrXn.bp-c-combo-white--100,
 kbd.hint-BhrXn.bp-c-combo-white--100 {
   border: none !important;
 }
-.glass .splitdetail__content {
+.glass .splitdetail-dialog,
+.smscDialog,
+.smsc-modal,
+.bubble.timegrid-plan-bubble,
+.side-panel,
+dialog[open] {
+  z-index: 1000000 !important;
+}
+.splitdetail__content {
   background-color: var(--darken-background) !important;
   backdrop-filter: var(--surface-blur) !important;
 }

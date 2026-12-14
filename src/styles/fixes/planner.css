@@ -51,6 +51,15 @@ its.header__day,
   background-color: var(--color-green) !important;
 }
 
+.splitdetail-dialog,
+.smscDialog,
+.smsc-modal,
+.bubble.timegrid-plan-bubble,
+.side-panel,
+dialog[open] {
+  z-index: 1000000 !important;
+}
+
 .splitdetail__content {
   background-color: var(--color-base01) !important;
   color: var(--color-text) !important;
@@ -1929,7 +1938,16 @@ kbd.hint-BhrXn.bp-c-combo-white--100 {
 }
 
 /* Glass effect for opened planner assignments / detail dialogs */
-.glass .splitdetail__content {
+.glass .splitdetail-dialog,
+.smscDialog,
+.smsc-modal,
+.bubble.timegrid-plan-bubble,
+.side-panel,
+dialog[open] {
+  z-index: 1000000 !important;
+}
+
+.splitdetail__content {
   background-color: var(--darken-background) !important;
   backdrop-filter: var(--surface-blur) !important;
 }
