@@ -1,4 +1,13 @@
-# 🌟 Smartschool++
+# Extra functies vergeleken met origineel
+- Glass effect in Planner pop-up
+- Interactive snow effect
+- Auto thema swither Lichte/Donkere modus
+- Blur effect in vakken menu
+- Op een vak klikken opent de vakdocumenten in de plaats dan de vakplanner
+
+# Originele beschrijving
+
+## 🌟 Smartschool++
 
 **Geef Smartschool een upgrade.** Verbeter en personaliseer je Smartschool-ervaring met thema's, widgets, games en meer.
 
