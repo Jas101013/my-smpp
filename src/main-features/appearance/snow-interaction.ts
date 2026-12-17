@@ -31,6 +31,8 @@ const MENU_SURFACE_SELECTOR = [
   ".smpp-dmenu",
   "#dmenu",
   ".smpp-pomo-popup",
+  // Login page
+  ".login-app__top",
   // Mail
   "#folders",
   ".smsc-column-nav",
