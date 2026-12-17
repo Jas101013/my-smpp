@@ -5444,6 +5444,9 @@ Is it scaring you off?`,
     const vh = window.innerHeight;
     const nextSurfaces = /* @__PURE__ */ new Map();
     const candidates = Array.from(document.querySelectorAll(MENU_SURFACE_SELECTOR));
+    candidates.sort(
+      (a5, b3) => Number(b3.matches(".login-app__top")) - Number(a5.matches(".login-app__top"))
+    );
     const accepted = [];
     for (const el of candidates) {
       const rect = el.getBoundingClientRect();

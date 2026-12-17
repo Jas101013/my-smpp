@@ -376,6 +376,11 @@ function scanSurfaces(): void {
   const nextSurfaces = new Map<number, SnowSurface>();
 
   const candidates = Array.from(document.querySelectorAll(MENU_SURFACE_SELECTOR));
+  candidates.sort(
+    (a, b) =>
+      Number(b.matches(".login-app__top")) -
+      Number(a.matches(".login-app__top"))
+  );
   const accepted: {
     id: number;
     left: number;
