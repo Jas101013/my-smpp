@@ -81,6 +81,7 @@ type SnowSurface = {
   left: number;
   right: number;
   top: number;
+  bottom: number;
   radiusLeft: number;
   radiusRight: number;
   heights: Float32Array;
@@ -369,6 +370,7 @@ function getVisibleSurfaceMeta(
 
 function scanSurfaces(): void {
   const vw = window.innerWidth;
+  const vh = window.innerHeight;
   const nextSurfaces = new Map<number, SnowSurface>();
 
   const candidates = Array.from(document.querySelectorAll(MENU_SURFACE_SELECTOR));
@@ -377,6 +379,7 @@ function scanSurfaces(): void {
     left: number;
     right: number;
     top: number;
+    bottom: number;
     radiusLeft: number;
     radiusRight: number;
   }[] = [];
@@ -407,6 +410,7 @@ function scanSurfaces(): void {
       left,
       right,
       top: rect.top,
+      bottom: Math.min(vh, rect.bottom),
       radiusLeft: meta.radiusLeft,
       radiusRight: meta.radiusRight,
     });
@@ -423,6 +427,7 @@ function scanSurfaces(): void {
           left: item.left,
           right: item.right,
           top: item.top,
+          bottom: item.bottom,
           radiusLeft: item.radiusLeft,
           radiusRight: item.radiusRight,
           heights: new Float32Array(cols),
@@ -441,6 +446,7 @@ function scanSurfaces(): void {
           left: item.left,
           right: item.right,
           top: item.top,
+          bottom: item.bottom,
           radiusLeft: item.radiusLeft,
           radiusRight: item.radiusRight,
           heights: resizeFloatArray(prev.heights, cols),
@@ -461,6 +467,7 @@ function scanSurfaces(): void {
         left: item.left,
         right: item.right,
         top: item.top,
+        bottom: item.bottom,
         radiusLeft: item.radiusLeft,
         radiusRight: item.radiusRight,
         heights: new Float32Array(cols),
@@ -586,6 +593,53 @@ function findLandingSurface(
     }
   }
   return best ? { surface: best, landY: bestLandY } : null;
+}
+
+function findMenuSideCollision(
+  flake: FallingFlake,
+  prevX: number,
+  prevY: number,
+  nextX: number,
+  nextY: number
+): number | null {
+  if (Math.abs(nextX - prevX) > window.innerWidth / 2) return null;
+
+  const radius = flake.size * 0.35;
+  let bestX: number | null = null;
+  let bestT = Infinity;
+
+  for (const surface of surfaces.values()) {
+    if (surface.isBottom) continue;
+
+    const movingRight = nextX > prevX;
+    const contactX = movingRight
+      ? surface.left - radius
+      : surface.right + radius;
+    if (
+      (movingRight && (prevX > contactX || nextX < contactX)) ||
+      (!movingRight && (prevX < contactX || nextX > contactX))
+    ) {
+      continue;
+    }
+
+    const dx = nextX - prevX;
+    if (dx === 0) continue;
+    const t = (contactX - prevX) / dx;
+    if (t < 0 || t > 1 || t >= bestT) continue;
+
+    const yAtContact = prevY + (nextY - prevY) * t;
+    if (
+      yAtContact + radius < surface.top ||
+      yAtContact - radius > surface.bottom
+    ) {
+      continue;
+    }
+
+    bestX = contactX;
+    bestT = t;
+  }
+
+  return bestX;
 }
 
 function isJustUnderSurface(x: number, y: number): boolean {
@@ -817,6 +871,7 @@ function tick(now: number): void {
       continue;
     }
 
+    const prevX = flake.x;
     const prevY = flake.y;
     const sway =
       Math.sin(timeSec * flake.swayFreq * speedMultiplier + flake.phase) *
@@ -839,6 +894,17 @@ function tick(now: number): void {
       flake.y = landed.landY - flake.size * 0.25;
       flake.settlingTimer = SETTLE_DURATION;
       continue;
+    }
+
+    const sideCollisionX = findMenuSideCollision(
+      flake,
+      prevX,
+      prevY,
+      flake.x,
+      flake.y
+    );
+    if (sideCollisionX !== null) {
+      flake.x = sideCollisionX;
     }
 
     if (flake.y > vh + 30) {
