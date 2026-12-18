@@ -1,6 +1,9 @@
-import { colord } from "colord";
+import { colord, extend } from "colord";
+import lchPlugin from "colord/plugins/lch";
 import type { Theme } from "../main-features/appearance/themes.js";
 import type { SMPPImage } from "../main-features/modules/images.js";
+
+extend([lchPlugin]);
 
 export const MAX_THEME_FILE_SIZE = 20 * 1024 * 1024;
 const colorKeys = [
@@ -15,6 +18,21 @@ const colorKeys = [
   "--darken-background",
 ];
 const optionalColorKeys = ["--color-background"];
+
+export function isSupportedThemeColorProperty(key: string) {
+  return colorKeys.includes(key) || optionalColorKeys.includes(key);
+}
+
+function isValidThemeColor(color: string) {
+  if (colord(color).isValid()) return true;
+
+  const unitlessLch = color.match(
+    /^lch\(\s*([+-]?(?:\d+\.?\d*|\.\d+))(\s+.+)\)$/i
+  );
+  return unitlessLch
+    ? colord(`lch(${unitlessLch[1]}%${unitlessLch[2]})`).isValid()
+    : false;
+}
 
 export type ThemeFile = {
   format: "smpp-theme";
@@ -49,9 +67,7 @@ export function validateThemeFile(value: unknown): ThemeFile {
 
   const colors = theme["cssProperties"];
   if (
-    Object.keys(colors).some(
-      (key) => !colorKeys.includes(key) && !optionalColorKeys.includes(key)
-    )
+    Object.keys(colors).some((key) => !isSupportedThemeColorProperty(key))
   ) {
     throw new Error("Dit thema bevat kleurinstellingen die niet worden ondersteund.");
   }
@@ -62,7 +78,7 @@ export function validateThemeFile(value: unknown): ThemeFile {
     if (
       typeof color !== "string" ||
       color.length > 100 ||
-      !colord(color).isValid()
+      !isValidThemeColor(color)
     ) {
       throw new Error("Het thema bevat ontbrekende of ongeldige kleuren.");
     }
@@ -76,7 +92,7 @@ export function validateThemeFile(value: unknown): ThemeFile {
     if (
       typeof color !== "string" ||
       color.length > 100 ||
-      !colord(color).isValid()
+      !isValidThemeColor(color)
     ) {
       throw new Error("Het thema bevat ontbrekende of ongeldige kleuren.");
     }

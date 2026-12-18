@@ -9,6 +9,10 @@ import {
   setImage,
 } from "./data-background-script.js";
 import { getSettingsData, setSettingsData } from "./settings.js";
+import {
+  validateThemeSettingsBundle,
+  type ThemeSettingsBundle,
+} from "../common/theme-settings-file.js";
 import type {
   Theme,
   ShareId,
@@ -121,6 +125,108 @@ export async function getThemes(
     Object.entries(themes).filter(([key]) => allowedThemeNames.includes(key))
   );
   return filteredThemes;
+}
+
+export async function exportThemeSettingsBundle(): Promise<
+  ThemeSettingsBundle
+> {
+  const themes = await getAllThemes();
+  const settings = await getSettingsData();
+  const activeThemeId = settings.appearance.theme;
+  const activeTheme =
+    typeof activeThemeId === "string" ? themes[activeThemeId] : undefined;
+  const themeAccent = activeTheme?.cssProperties["--color-accent"];
+
+  return {
+    format: "education-portal-theme-settings",
+    version: 1,
+    themes: Object.entries(themes).map(([id, theme]) => ({
+      id,
+      displayName: theme.displayName,
+      cssProperties: theme.cssProperties,
+    })),
+    settings: {
+      activeThemeId: activeTheme ? activeThemeId : null,
+      accentColor:
+        typeof themeAccent === "string" && /^#[0-9a-f]{6}$/i.test(themeAccent)
+          ? themeAccent
+          : null,
+      contrastColor: "auto",
+    },
+  };
+}
+
+export async function importThemeSettingsBundle(input: unknown) {
+  const themes = await getAllThemes();
+  const fallbackTheme = themes["default"];
+  if (!fallbackTheme) {
+    throw new Error(
+      "Het standaardthema ontbreekt; importeren is niet mogelijk."
+    );
+  }
+
+  const bundle = validateThemeSettingsBundle(input, fallbackTheme);
+  const customThemes = await getAllCustomThemes();
+  const availableThemes = { ...themes };
+  const idMap = new Map<string, string>();
+  let importedCount = 0;
+
+  for (const item of bundle.themes) {
+    const theme: Theme = {
+      displayName: item.displayName,
+      cssProperties: { ...item.cssProperties },
+    };
+    if (
+      bundle.settings.activeThemeId === item.id &&
+      bundle.settings.accentColor
+    ) {
+      theme.cssProperties["--color-accent"] = bundle.settings.accentColor;
+    }
+
+    const matchingTheme = Object.entries(availableThemes).find(
+      ([, existing]) =>
+        existing.displayName === theme.displayName &&
+        Object.keys(existing.cssProperties).length ===
+          Object.keys(theme.cssProperties).length &&
+        Object.entries(theme.cssProperties).every(
+          ([key, value]) => existing.cssProperties[key] === value
+        )
+    );
+    if (matchingTheme) {
+      idMap.set(item.id, matchingTheme[0]);
+      continue;
+    }
+
+    let id = crypto.randomUUID();
+    while (availableThemes[id]) id = crypto.randomUUID();
+
+    customThemes[id] = theme;
+    availableThemes[id] = theme;
+    idMap.set(item.id, id);
+    importedCount++;
+  }
+
+  let activeThemeId: string | null = null;
+  if (bundle.settings.activeThemeId) {
+    activeThemeId = idMap.get(bundle.settings.activeThemeId) ?? null;
+  }
+
+  const update: Record<string, unknown> = { customThemes };
+  if (activeThemeId) {
+    const stored = await browser.storage.local.get("settingsData");
+    const settingsData = stored.settingsData;
+    const safeSettingsData =
+      typeof settingsData === "object" &&
+      settingsData !== null &&
+      !Array.isArray(settingsData)
+        ? { ...settingsData }
+        : {};
+    safeSettingsData["theme"] = activeThemeId;
+    update["settingsData"] = safeSettingsData;
+  }
+
+  await browser.storage.local.set(update);
+  return { importedCount, activeThemeId };
 }
 
 export async function getTheme(name: ThemeId): Promise<Theme> {

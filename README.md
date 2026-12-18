@@ -75,6 +75,9 @@ Smartschool++ heeft een ingebouwde thema-deler:
 
 - **Delen**: Maak je eigen thema en deel het via een link.
 - **Installeren**: Open een gedeelde thema-link en het thema (incl. achtergrondafbeelding) wordt automatisch geïnstalleerd.
+- **Uitwisselen**: Gebruik de export- en importknoppen in de thema-instellingen om thema's en de actieve thema-/accentkleur als JSON over te zetten tussen extensies. Geïmporteerde thema's worden als eigen thema toegevoegd; bestaande native thema's en andere Smartschool++-instellingen blijven behouden. De contrastvoorkeur wordt momenteel niet toegepast door Smartschool++ en blijft daarom op `auto`.
+
+Deze uitwisseling is handmatig via een JSON-bestand; extensies sturen geen berichten naar elkaar. Thema's die maar één kleur bevatten, zoals alleen `--color-accent`, worden aangevuld met de kleuren van het standaardthema. Onbekende velden worden genegeerd en ongeldige kleurwaarden of dubbele thema-ID's worden geweigerd.
 
 ---
 
