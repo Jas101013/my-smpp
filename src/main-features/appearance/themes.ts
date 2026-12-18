@@ -3,6 +3,9 @@ import {
   MAX_THEME_FILE_SIZE,
   validateThemeFile,
 } from "../../common/theme-file.js";
+import {
+  MAX_THEME_SETTINGS_FILE_SIZE,
+} from "../../common/theme-settings-file.js";
 import type { Palette, Swatch } from "@vibrant/color";
 import { Colord, colord, extend } from "colord";
 import lchPlugin from "colord/plugins/lch";
@@ -1347,6 +1350,116 @@ export class ThemeSelector {
       title.innerText = "Favorite themes";
     }
     this.topContainer.appendChild(title);
+    this.topContainer.append(
+      this.createThemeSettingsExportButton(),
+      this.createThemeSettingsImportButton(),
+    );
+  }
+
+  createThemeSettingsExportButton() {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.title = "Export themes and appearance settings";
+    button.setAttribute("aria-label", button.title);
+    button.innerHTML = exportThemeSVG;
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      try {
+        const bundle = await browser.runtime.sendMessage({
+          action: "exportThemeSettingsBundle",
+        });
+        if (!bundle) throw new Error("Kan de thema's niet exporteren.");
+
+        const blob = new Blob([JSON.stringify(bundle, null, 2)], {
+          type: "application/json",
+        });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "smartschool-plus-theme-settings.json";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+        new Toast(
+          "Thema's en uiterlijkinstellingen geëxporteerd.",
+          "success",
+        ).render();
+      } catch (error) {
+        new Toast(
+          error instanceof Error
+            ? error.message
+            : "Kan de thema's niet exporteren.",
+          "error",
+        ).render();
+      } finally {
+        button.disabled = false;
+      }
+    });
+    return button;
+  }
+
+  createThemeSettingsImportButton() {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".json,application/json";
+    input.hidden = true;
+
+    const button = document.createElement("button");
+    button.type = "button";
+    button.title = "Import themes and appearance settings";
+    button.setAttribute("aria-label", button.title);
+    button.innerHTML = importThemeSVG;
+    button.addEventListener("click", () => input.click());
+
+    input.addEventListener("change", async () => {
+      const selected = input.files?.[0];
+      if (!selected) return;
+
+      button.disabled = true;
+      try {
+        if (selected.size > MAX_THEME_SETTINGS_FILE_SIZE) {
+          throw new Error("Het bestand moet kleiner zijn dan 20 MB.");
+        }
+
+        const data = JSON.parse(await selected.text());
+        const result = await browser.runtime.sendMessage({
+          action: "importThemeSettingsBundle",
+          data,
+        });
+        if (!result) throw new Error("Kan de thema's niet importeren.");
+
+        if (result.activeThemeId) {
+          await setTheme(result.activeThemeId);
+          await setBackground(result.activeThemeId);
+        }
+        await this.changeCategory("custom");
+        await settingsWindow.loadPage(false);
+        await loadQuickSettings();
+
+        const count = Number(result.importedCount) || 0;
+        new Toast(
+          count
+            ? `${count} thema('s) geïmporteerd.`
+            : "Uiterlijkinstellingen geïmporteerd; " +
+              "er waren geen nieuwe thema's.",
+          "success",
+        ).render();
+      } catch (error) {
+        new Toast(
+          error instanceof Error
+            ? error.message
+            : "Kan de thema's niet importeren.",
+          "error",
+        ).render();
+      } finally {
+        input.value = "";
+        button.disabled = false;
+      }
+    });
+
+    this.topContainer.appendChild(input);
+    return button;
   }
 
   createImportTile(): Tile {

@@ -23,6 +23,8 @@ import {
   getTheme,
   getThemes,
   getThemeCategories,
+  exportThemeSettingsBundle,
+  importThemeSettingsBundle,
   saveCustomTheme,
   importThemeFile,
   removeCustomTheme,
@@ -53,6 +55,14 @@ async function handleMessage(message: any, sendResponse: (resp: any) => void) {
     if (message.action === "importThemeFile") {
       const id = await importThemeFile(message.data);
       sendResponse({ id });
+      return;
+    }
+    if (message.action === "exportThemeSettingsBundle") {
+      sendResponse(await exportThemeSettingsBundle());
+      return;
+    }
+    if (message.action === "importThemeSettingsBundle") {
+      sendResponse(await importThemeSettingsBundle(message.data));
       return;
     }
     if (message.action === "getThemes") {

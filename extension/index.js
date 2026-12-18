@@ -4974,74 +4974,6 @@ Is it scaring you off?`,
     });
   };
 
-  // src/common/theme-file.ts
-  var MAX_THEME_FILE_SIZE = 20 * 1024 * 1024;
-  var colorKeys = [
-    "--color-accent",
-    "--color-text",
-    "--color-base00",
-    "--color-base01",
-    "--color-base02",
-    "--color-base03",
-    "--color-homepage-sidebars-bg",
-    "--color-splashtext",
-    "--darken-background"
-  ];
-  var optionalColorKeys = ["--color-background"];
-  function isRecord(value) {
-    return typeof value === "object" && value !== null && !Array.isArray(value);
-  }
-  function validateThemeFile(value) {
-    if (!isRecord(value) || value["format"] !== "smpp-theme" || value["version"] !== 1) {
-      throw new Error("Bestand of versie wordt niet ondersteund.");
-    }
-    const theme = value["theme"];
-    if (!isRecord(theme) || typeof theme["displayName"] !== "string" || !theme["displayName"].trim() || theme["displayName"].length > 200 || !isRecord(theme["cssProperties"])) {
-      throw new Error("Invalid theme name or colors.");
-    }
-    const colors = theme["cssProperties"];
-    if (Object.keys(colors).some(
-      (key) => !colorKeys.includes(key) && !optionalColorKeys.includes(key)
-    )) {
-      throw new Error("Dit thema bevat kleurinstellingen die niet worden ondersteund.");
-    }
-    const cssProperties = {};
-    for (const key of colorKeys) {
-      const color = colors[key];
-      if (typeof color !== "string" || color.length > 100 || !w(color).isValid()) {
-        throw new Error("Het thema bevat ontbrekende of ongeldige kleuren.");
-      }
-      cssProperties[key] = color;
-    }
-    for (const key of optionalColorKeys) {
-      const color = colors[key];
-      if (color === void 0) continue;
-      if (typeof color !== "string" || color.length > 100 || !w(color).isValid()) {
-        throw new Error("Het thema bevat ontbrekende of ongeldige kleuren.");
-      }
-      cssProperties[key] = color;
-    }
-    let background = null;
-    if (value["background"] !== null) {
-      const image = value["background"];
-      if (!isRecord(image) || typeof image["imageData"] !== "string" || image["imageData"].length > MAX_THEME_FILE_SIZE || !/^data:image\/(png|jpeg|webp|gif|avif|bmp|x-icon);base64,[A-Za-z0-9+/]+={0,2}$/.test(
-        image["imageData"]
-      )) {
-        throw new Error("De achtergrond moet een ingesloten afbeelding zijn.");
-      }
-      background = {
-        metaData: { type: "file", link: "Imported background" },
-        imageData: image["imageData"]
-      };
-    }
-    return {
-      format: "smpp-theme",
-      version: 1,
-      theme: { displayName: theme["displayName"].trim(), cssProperties },
-      background
-    };
-  }
-
   // node_modules/colord/plugins/lch.mjs
   var r3 = { grad: 0.9, turn: 360, rad: 360 / (2 * Math.PI) };
   var t3 = function(r5) {
@@ -5116,6 +5048,86 @@ Is it scaring you off?`,
       var r6, t6, a5, n4, u4;
     }, t5.string.push([s3, "lch"]), t5.object.push([v2, "lch"]);
   }
+
+  // src/common/theme-file.ts
+  k([lch_default]);
+  var MAX_THEME_FILE_SIZE = 20 * 1024 * 1024;
+  var colorKeys = [
+    "--color-accent",
+    "--color-text",
+    "--color-base00",
+    "--color-base01",
+    "--color-base02",
+    "--color-base03",
+    "--color-homepage-sidebars-bg",
+    "--color-splashtext",
+    "--darken-background"
+  ];
+  var optionalColorKeys = ["--color-background"];
+  function isSupportedThemeColorProperty(key) {
+    return colorKeys.includes(key) || optionalColorKeys.includes(key);
+  }
+  function isValidThemeColor(color) {
+    if (w(color).isValid()) return true;
+    const unitlessLch = color.match(
+      /^lch\(\s*([+-]?(?:\d+\.?\d*|\.\d+))(\s+.+)\)$/i
+    );
+    return unitlessLch ? w(`lch(${unitlessLch[1]}%${unitlessLch[2]})`).isValid() : false;
+  }
+  function isRecord(value) {
+    return typeof value === "object" && value !== null && !Array.isArray(value);
+  }
+  function validateThemeFile(value) {
+    if (!isRecord(value) || value["format"] !== "smpp-theme" || value["version"] !== 1) {
+      throw new Error("Bestand of versie wordt niet ondersteund.");
+    }
+    const theme = value["theme"];
+    if (!isRecord(theme) || typeof theme["displayName"] !== "string" || !theme["displayName"].trim() || theme["displayName"].length > 200 || !isRecord(theme["cssProperties"])) {
+      throw new Error("Invalid theme name or colors.");
+    }
+    const colors = theme["cssProperties"];
+    if (Object.keys(colors).some((key) => !isSupportedThemeColorProperty(key))) {
+      throw new Error("Dit thema bevat kleurinstellingen die niet worden ondersteund.");
+    }
+    const cssProperties = {};
+    for (const key of colorKeys) {
+      const color = colors[key];
+      if (typeof color !== "string" || color.length > 100 || !isValidThemeColor(color)) {
+        throw new Error("Het thema bevat ontbrekende of ongeldige kleuren.");
+      }
+      cssProperties[key] = color;
+    }
+    for (const key of optionalColorKeys) {
+      const color = colors[key];
+      if (color === void 0) continue;
+      if (typeof color !== "string" || color.length > 100 || !isValidThemeColor(color)) {
+        throw new Error("Het thema bevat ontbrekende of ongeldige kleuren.");
+      }
+      cssProperties[key] = color;
+    }
+    let background = null;
+    if (value["background"] !== null) {
+      const image = value["background"];
+      if (!isRecord(image) || typeof image["imageData"] !== "string" || image["imageData"].length > MAX_THEME_FILE_SIZE || !/^data:image\/(png|jpeg|webp|gif|avif|bmp|x-icon);base64,[A-Za-z0-9+/]+={0,2}$/.test(
+        image["imageData"]
+      )) {
+        throw new Error("De achtergrond moet een ingesloten afbeelding zijn.");
+      }
+      background = {
+        metaData: { type: "file", link: "Imported background" },
+        imageData: image["imageData"]
+      };
+    }
+    return {
+      format: "smpp-theme",
+      version: 1,
+      theme: { displayName: theme["displayName"].trim(), cssProperties },
+      background
+    };
+  }
+
+  // src/common/theme-settings-file.ts
+  var MAX_THEME_SETTINGS_FILE_SIZE = 20 * 1024 * 1024;
 
   // node_modules/colord/plugins/mix.mjs
   var t4 = function(t5, a5, n4) {
@@ -9976,6 +9988,99 @@ Is it scaring you off?`,
         title.innerText = "Favorite themes";
       }
       this.topContainer.appendChild(title);
+      this.topContainer.append(
+        this.createThemeSettingsExportButton(),
+        this.createThemeSettingsImportButton()
+      );
+    }
+    createThemeSettingsExportButton() {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.title = "Export themes and appearance settings";
+      button.setAttribute("aria-label", button.title);
+      button.innerHTML = exportThemeSVG;
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+        try {
+          const bundle = await browser.runtime.sendMessage({
+            action: "exportThemeSettingsBundle"
+          });
+          if (!bundle) throw new Error("Kan de thema's niet exporteren.");
+          const blob = new Blob([JSON.stringify(bundle, null, 2)], {
+            type: "application/json"
+          });
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = "smartschool-plus-theme-settings.json";
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1e4);
+          new Toast(
+            "Thema's en uiterlijkinstellingen ge\xEBxporteerd.",
+            "success"
+          ).render();
+        } catch (error) {
+          new Toast(
+            error instanceof Error ? error.message : "Kan de thema's niet exporteren.",
+            "error"
+          ).render();
+        } finally {
+          button.disabled = false;
+        }
+      });
+      return button;
+    }
+    createThemeSettingsImportButton() {
+      const input = document.createElement("input");
+      input.type = "file";
+      input.accept = ".json,application/json";
+      input.hidden = true;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.title = "Import themes and appearance settings";
+      button.setAttribute("aria-label", button.title);
+      button.innerHTML = importThemeSVG;
+      button.addEventListener("click", () => input.click());
+      input.addEventListener("change", async () => {
+        const selected = input.files?.[0];
+        if (!selected) return;
+        button.disabled = true;
+        try {
+          if (selected.size > MAX_THEME_SETTINGS_FILE_SIZE) {
+            throw new Error("Het bestand moet kleiner zijn dan 20 MB.");
+          }
+          const data = JSON.parse(await selected.text());
+          const result = await browser.runtime.sendMessage({
+            action: "importThemeSettingsBundle",
+            data
+          });
+          if (!result) throw new Error("Kan de thema's niet importeren.");
+          if (result.activeThemeId) {
+            await setTheme(result.activeThemeId);
+            await setBackground(result.activeThemeId);
+          }
+          await this.changeCategory("custom");
+          await settingsWindow.loadPage(false);
+          await loadQuickSettings();
+          const count = Number(result.importedCount) || 0;
+          new Toast(
+            count ? `${count} thema('s) ge\xEFmporteerd.` : "Uiterlijkinstellingen ge\xEFmporteerd; er waren geen nieuwe thema's.",
+            "success"
+          ).render();
+        } catch (error) {
+          new Toast(
+            error instanceof Error ? error.message : "Kan de thema's niet importeren.",
+            "error"
+          ).render();
+        } finally {
+          input.value = "";
+          button.disabled = false;
+        }
+      });
+      this.topContainer.appendChild(input);
+      return button;
     }
     createImportTile() {
       const tile = new Tile();
